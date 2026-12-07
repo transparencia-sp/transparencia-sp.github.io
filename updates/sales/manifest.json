@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "municipio": "sales",
+  "months": {
+    "2026-01": {
+      "file": "2026-01.json",
+      "sha256": "68bd2d5fd6fcfadc6ccc6274ecc2bcb15b75dc5992a4540b2b15cacc3ff903fe",
+      "despesas": {
+        "count": 2947,
+        "totalCents": 1339769543
+      },
+      "receitas": {
+        "count": 75,
+        "totalCents": 537800692
+      },
+      "publishedAt": "2026-12-07T00:45:49.902Z",
+      "checkedAt": "2026-12-07T00:45:49.902Z"
+    },
+    "2026-02": {
+      "file": "2026-02.json",
+      "sha256": "cdedbdfd292adb015d51ed44e1f5cba5efbf3b29d61047c5042cc8ef0443cd91",
+      "despesas": {
+        "count": 3469,
+        "totalCents": 1718458439
+      },
+      "receitas": {
+        "count": 83,
+        "totalCents": 475680470
+      },
+      "publishedAt": "2026-12-07T00:45:50.179Z",
+      "checkedAt": "2026-12-07T00:45:50.179Z"
+    },
+    "2026-03": {
+      "file": "2026-03.json",
+      "sha256": "8df3a4c0bb5e9ab378a444cb406f6ac3ed0061322ba2b6e13fcd2ce6eb11afd7",
+      "despesas": {
+        "count": 3945,
+        "totalCents": 2065159309
+      },
+      "receitas": {
+        "count": 86,
+        "totalCents": 538700344
+      },
+      "publishedAt": "2026-12-07T00:45:50.481Z",
+      "checkedAt": "2026-12-07T00:45:50.481Z"
+    },
+    "2026-04": {
+      "file": "2026-04.json",
+      "sha256": "3f2c8c5a5ae8ef808d99e5348b84352c36a853c8563d2ae2bca5dc663a8cad89",
+      "despesas": {
+        "count": 3515,
+        "totalCents": 1723969361
+      },
+      "receitas": {
+        "count": 88,
+        "totalCents": 513035104
+      },
+      "publishedAt": "2026-12-07T00:45:50.749Z",
+      "checkedAt": "2026-12-07T00:45:50.749Z"
+    },
+    "2026-05": {
+      "file": "2026-05.json",
+      "sha256": "26e1fdc543a7d8cb8b0d81f5a6d13a7f320c800f7a367200727d574eca478d43",
+      "despesas": {
+        "count": 4453,
+        "totalCents": 1860454216
+      },
+      "receitas": {
+        "count": 89,
+        "totalCents": 643549375
+      },
+      "publishedAt": "2026-12-07T00:45:52.217Z",
+      "checkedAt": "2026-12-07T00:45:52.217Z"
+    },
+    "2026-06": {
+      "file": "2026-06.json",
+      "sha256": "d16f8943a2989b4a545978b92cf053fa56359b72247ff1f6d9199c5396241bce",
+      "despesas": {
+        "count": 3677,
+        "totalCents": 2198950412
+      },
+      "receitas": {
+        "count": 97,
+        "totalCents": 817338830
+      },
+      "publishedAt": "2026-12-07T00:45:52.669Z",
+      "checkedAt": "2026-12-07T00:45:52.669Z"
+    },
+    "2026-07": {
+      "file": "2026-07.json",
+      "sha256": "109b4a8b496dc3620c2245d049724f4e7776e63f1a2db93ae54d2e30aac83c3a",
+      "despesas": {
+        "count": 4099,
+        "totalCents": 1798725718
+      },
+      "receitas": {
+        "count": 93,
+        "totalCents": 543616525
+      },
+      "publishedAt": "2026-12-07T00:45:52.943Z",
+      "checkedAt": "2026-12-07T00:45:52.943Z"
+    },
+    "2026-08": {
+      "file": "2026-08.json",
+      "sha256": "b64bee9403f7ab54028f18ab3bbe62bf0853bfaf66142ee4691e314c384a167a",
+      "despesas": {
+        "count": 4162,
+        "totalCents": 1620020705
+      },
+      "receitas": {
+        "count": 91,
+        "totalCents": 537781638
+      },
+      "publishedAt": "2026-12-07T00:45:53.219Z",
+      "checkedAt": "2026-12-07T00:45:53.219Z"
+    },
+    "2026-09": {
+      "file": "2026-09.json",
+      "sha256": "e98893aa12da380d73c5a3bbf123a2290504b00d4f8830bc91448839ef4cebd0",
+      "despesas": {
+        "count": 4183,
+        "totalCents": 1736013296
+      },
+      "receitas": {
+        "count": 89,
+        "totalCents": 708419920
+      },
+      "publishedAt": "2026-12-07T00:45:53.501Z",
+      "checkedAt": "2026-12-07T00:45:53.501Z"
+    },
+    "2026-10": {
+      "file": "2026-10.json",
+      "sha256": "098c0163f03cf82101115fe9534c6aea97bbd97ca245cd18ac1f333c29a87d69",
+      "despesas": {
+        "count": 3936,
+        "totalCents": 1575501398
+      },
+      "receitas": {
+        "count": 90,
+        "totalCents": 581549123
+      },
+      "publishedAt": "2026-12-07T00:45:54.959Z",
+      "checkedAt": "2026-12-07T00:45:54.959Z"
+    }
+  },
+  "checks": {
+    "2026-01": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:49.902Z"
+    },
+    "2026-02": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:50.179Z"
+    },
+    "2026-03": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:50.481Z"
+    },
+    "2026-04": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:50.749Z"
+    },
+    "2026-05": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:52.217Z"
+    },
+    "2026-06": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:52.669Z"
+    },
+    "2026-07": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:52.943Z"
+    },
+    "2026-08": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:53.219Z"
+    },
+    "2026-09": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:53.501Z"
+    },
+    "2026-10": {
+      "status": "ok",
+      "at": "2026-12-07T00:45:54.959Z"
+    },
+    "2026-11": {
+      "status": "indisponivel",
+      "at": "2026-12-07T00:45:55.175Z",
+      "reason": "despesas: resposta sem registros"
+    },
+    "2026-12": {
+      "status": "indisponivel",
+      "at": "2026-12-07T00:45:55.427Z",
+      "reason": "receitas: resposta sem registros"
+    }
+  },
+  "checkedAt": "2026-12-07T00:45:55.428Z"
+}
