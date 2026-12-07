@@ -8,18 +8,17 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Transparência SP • Painéis municipais</title>
-<link rel="stylesheet" href="style.css?v=110CENTRAL-20260921">
+<link rel="stylesheet" href="style.css?v=120CENTRAL-20261206">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.svg">
-<script src="municipios.js?v=110CENTRAL-20260921"></script>
+<script src="municipios.js?v=120CENTRAL-20261206"></script>
 <script>
 (function(){
-  window.TCESP_BUILD_ID="110CENTRAL-20260921";
+  window.TCESP_BUILD_ID="120CENTRAL-20261206";
   const q=new URLSearchParams(location.search);
-  const requested=q.get("municipio")||localStorage.getItem("tcesp-central-city")||"mendonca";
+  const requested=q.get("municipio");
   const list=window.TCESP_CITIES||[];
-  window.TCESP_CITY=list.find(x=>x.id===requested)||list[0];
-  if(window.TCESP_CITY) localStorage.setItem("tcesp-central-city",window.TCESP_CITY.id);
+  window.TCESP_CITY=list.find(x=>x.id===requested)||null;
   try{
     if("serviceWorker" in navigator){
       navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister()))).catch(()=>{});
@@ -29,13 +28,13 @@
 })();
 </script>
 </head><body>
-<header><div><div class="brandline"><b id="brandTitle">Transparência SP</b><span class="version-badge">v1.0-central</span></div><small>Painel unificado de receitas e despesas municipais • dados TCESP</small></div><button id="installBtn" hidden>Instalar</button></header>
-<main>
+<header><div><div class="brandline"><b id="brandTitle">Transparência SP</b><span class="version-badge">v1.2.0-central</span></div><small>Painel unificado de receitas e despesas municipais • dados TCESP</small></div><button id="installBtn" hidden>Instalar</button></header>
+<section id="municipalHome" class="card" hidden style="margin:1rem;padding:1.5rem"><h1>Transparência SP</h1><p>Escolha um município para consultar receitas, despesas e indicadores do TCESP.</p><div id="municipalLinks" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px"></div></section><main id="municipalMain" hidden>
 <section class="controls card">
 <label class="municipio-control">Município<select id="municipio"></select></label><label>Exercício<select id="ano"><option value="2026">2026</option><option value="2025">2025</option></select></label><label>Mês<select id="mes"><option value="0">Ano inteiro</option></select></label>
 <label>Órgão<select id="orgao"><option value="Prefeitura">Prefeitura</option><option value="Todos">Todos</option><option value="Câmara">Câmara</option></select></label>
 <label class="grow">Pesquisar<span class="searchfield"><input id="q" type="search" placeholder="Gasto, credor, CNPJ, empenho, receita…" autocomplete="off"><button id="clearQ" type="button" hidden>Limpar</button></span></label>
-<button id="apiBtn">Atualizar mês TCESP</button><button id="yearBtn">Carregar exercício TCESP</button><button id="addYearBtn">Adicionar exercício</button><label class="file">Importar JSON<input id="file" type="file" accept=".json,.txt,.md" multiple></label>
+<button id="apiBtn">Atualizar mês (local)</button><button id="yearBtn">Carregar exercício (local)</button><button id="addYearBtn">Adicionar exercício</button><label class="file">Importar JSON<input id="file" type="file" accept=".json,.txt,.md" multiple></label>
 </section>
 <section id="apiFreshness" class="freshness card"></section>
 <section id="analysisScope" class="analysis-scope card" hidden></section>
@@ -63,11 +62,13 @@
   <div class="method card"><h3>Sinais de auditoria</h3><p>A aba correspondente executa testes de consistência e de padrões de execução sobre os lançamentos carregados. Os resultados são pontos de conferência, não conclusões de irregularidade. A interface evita divulgar regras detalhadas de seleção e remete a confirmação aos documentos do processo administrativo.</p></div>
   <div class="method card"><h3>Classificações indicativas</h3><p>A API consultada não fornece função orçamentária, secretaria responsável nem objeto detalhado da despesa. Por isso, o gráfico “Gastos pagos por setor” e a aba “Pagamentos eventuais” utilizam classificações indicativas pelo nome do credor e pelo padrão dos lançamentos. Nessa aba, a API do TCESP permite identificar pagamentos nominais a pessoas físicas, mas não distingue com segurança sua natureza. Os resultados podem abranger diárias, ressarcimentos ou reembolsos, alimentação, combustível/deslocamento, adiantamentos e outras verbas eventuais. A natureza de cada lançamento deve ser confirmada no Portal da Transparência Municipal e nos documentos do empenho/liquidação.</p><p>A categoria “Folha de pagamento” exige expressões de remuneração, como “folha de pagamento”, “salário” ou “subsídios”; coincidências nominais isoladas não bastam para classificar uma despesa.</p></div>
 </section>
-<section class="tools card"><b>Dados</b><a id="cityRepoLink" class="source-link" target="_blank" rel="noopener">Repositório de dados do município</a><span class="datahint">Exercícios adicionais ficam salvos neste aparelho.</span><button id="csvBtn">Exportar CSV da aba</button><button id="backupBtn">Backup JSON</button><label class="file">Restaurar backup<input id="restore" type="file" accept=".json"></label><button id="resetBtn">Restaurar base original</button></section>
+<section class="tools card"><b>Dados</b><a id="cityRepoLink" class="source-link" target="_blank" rel="noopener">Repositório de dados do município</a><span class="datahint">As bases públicas são atualizadas pelo GitHub Actions. Consultas e importações manuais ficam salvas neste aparelho.</span><button id="csvBtn">Exportar CSV da aba</button><button id="backupBtn">Backup JSON</button><label class="file">Restaurar backup<input id="restore" type="file" accept=".json"></label><button id="resetBtn">Restaurar base original</button></section>
 <p id="status"></p>
 </main>
 <dialog id="paymentDialog" class="payment-dialog" aria-labelledby="paymentDetailTitle">
   <div class="dialog-head"><div><small>Ficha histórica do credor</small><h2 id="paymentDetailTitle">Ficha do credor</h2></div><button id="closePaymentDialog" type="button" aria-label="Fechar detalhamento">Fechar</button></div>
   <div id="paymentDetailBody"></div>
 </dialog>
-<script src="seed-data.js?v=110CENTRAL-20260921"></script><script src="app.js?v=110CENTRAL-20260921"></script></body></html>
+<script src="seed-data.js?v=120CENTRAL-20261206"></script><script src="data-core.js?v=120CENTRAL-20261206"></script><script>
+if(window.TCESP_CITY){document.getElementById('municipalMain').hidden=false;const s=document.createElement('script');s.src='app.js?v=120CENTRAL-20261206';document.body.appendChild(s)}else{document.getElementById('municipalHome').hidden=false;for(const c of [...window.TCESP_CITIES].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))){const a=document.createElement('a');a.href='?municipio='+encodeURIComponent(c.id);a.textContent=c.nome;a.className='card';a.style.padding='12px';document.getElementById('municipalLinks').appendChild(a)}}
+</script></body></html>
