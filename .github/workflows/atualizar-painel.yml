@@ -1,0 +1,63 @@
+name: Atualizar e publicar painel
+on:
+  workflow_dispatch:
+    inputs:
+      ano:
+        description: 'Exercício específico (vazio = corrente; início do ano também revisa anterior)'
+        required: false
+        type: string
+  schedule:
+    - cron: '23 8 * * *'
+concurrency:
+  group: transparencia-publicacao
+  cancel-in-progress: false
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/data-core.test.cjs
+      - name: Consultar exercício inteiro
+        env:
+          UPDATE_YEAR: ${{ inputs.ano }}
+        run: node scripts/update.cjs
+      - name: Preparar publicação (limite de 1 GB)
+        run: |
+          mkdir -p /tmp/painel-publico
+          cp index.html app.js data-core.js municipios.js seed-data.js style.css sw.js icon.svg manifest.webmanifest /tmp/painel-publico/
+          cp -r updates /tmp/painel-publico/
+          test "$(du -sb /tmp/painel-publico | cut -f1)" -lt 1000000000
+      - name: Persistir bases validadas
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add updates
+          if ! git diff --cached --quiet; then
+            git commit -m 'Atualização automática das competências TCESP'
+            git push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/painel-publico
+  publicar:
+    needs: atualizar
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
