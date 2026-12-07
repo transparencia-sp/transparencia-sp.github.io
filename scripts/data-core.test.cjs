@@ -1,0 +1,8 @@
+const test=require('node:test'),assert=require('node:assert/strict'),C=require('../data-core.js');
+const rawD={orgao:'PREFEITURA',evento:'Valor Pago',vl_despesa:'1.234,56',nm_fornecedor:'Exemplo'},rawR={orgao:'PREFEITURA',vl_arrecadacao:'-10,05'};
+function pack(y,m){return {despesas:C.normalize([rawD,rawD],'despesas',y,m),receitas:C.normalize([rawR],'receitas',y,m)}}
+test('valor monetário e duplicidade legítima',()=>{let p=pack(2026,1);assert.equal(p.despesas.length,2);assert.equal(C.stats(p.despesas).totalCents,246912);assert.equal(C.stats(p.receitas).totalCents,-1005);assert.equal(C.money(12.34),12.34);assert.throws(()=>C.money('inválido'))});
+test('par incompleto não altera base',()=>{let db=pack(2026,1),old=JSON.stringify(db);assert.throws(()=>C.replace(db,{...pack(2026,2),receitas:[]},2026,2));assert.equal(JSON.stringify(db),old)});
+test('substitui competência sem duplicar e sem apagar outras',()=>{let db=pack(2026,1);C.replace(db,pack(2026,2),2026,2);C.replace(db,pack(2026,1),2026,1);assert.equal(db.despesas.length,4);assert.equal(db.receitas.length,2)});
+test('fotografia antiga preenche lacunas mas não sobrescreve mês local',()=>{let db=pack(2026,2),p=pack(2026,1);let old=pack(2026,2);old.despesas[0].valor=1;p.despesas.push(...old.despesas);p.receitas.push(...old.receitas);C.fillMissing(db,p);assert.equal(db.despesas.length,4);assert.equal(db.despesas.find(x=>x.mesNum===2).valor,1234.56)});
+test('valida totais e competência',()=>{let p=pack(2026,2);assert.throws(()=>C.validate(p,2026,1));assert.throws(()=>C.validate(p,2026,2,{despesas:{count:1,totalCents:0},receitas:C.stats(p.receitas)}))});
