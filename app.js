@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.4-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.5-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -396,7 +396,7 @@ function paidComposition(y){let d=db.despesas.filter(x=>x.ano==y),g=supplierGrou
 function compareYears(){let ys=[...new Set([...(db.exercicios||[]),...db.despesas.map(x=>+x.ano),...db.receitas.map(x=>+x.ano)])].filter(Boolean).sort((a,b)=>a-b),want=[...new Set([2020,2021,2022,2023,2024,2025,2026,...ys])].sort((a,b)=>a-b),raw=want.map(yearTotals),readyRaw=raw.filter(x=>x.dr||x.rr),ready=readyRaw.map(x=>{let f=compareReal&&x.y<=2025?ipcaFactorTo2025(x.y):1;return {...x,rec:x.rec*f,net:x.net*f,liq:x.liq*f,paid:x.paid*f}}),full=ready.filter(x=>{let ms=new Set(db.receitas.filter(r=>r.ano==x.y).map(r=>r.mesNum));let ds=new Set(db.despesas.filter(r=>r.ano==x.y).map(r=>r.mesNum));return ms.size===12&&ds.size===12}),growth=full.map((x,i)=>({y:x.y,recG:i?((x.rec/full[i-1].rec)-1)*100:NaN,paidG:i?((x.paid/full[i-1].paid)-1)*100:NaN})),latestFull=[...full].reverse().find(x=>x.y<=2025),selectedY=+$("#ano").value,selectedReady=readyRaw.some(x=>x.y===selectedY&&(x.dr||x.rr)),compY=selectedReady?selectedY:(latestFull?.y||2025),revComp=revenueComposition(compY),paidComp=paidComposition(compY),mode=compareReal?"valores reais, corrigidos pelo IPCA para reais de dez/2025":"valores nominais";
 $("#compareSec").innerHTML=`<div class="explain-hero card"><h2>Comparar exercícios</h2><p>Comparação gráfica e numérica dos exercícios já carregados nesta sessão/aparelho. Para incluir outro ano, selecione-o no filtro de exercício; o painel o carrega sob demanda. Exercícios parciais aparecem no gráfico de valores, mas não entram no cálculo de crescimento anual.</p><div class="modeSwitch"><button id="nominalBtn" class="${compareReal?'':'active'}">Valores nominais</button><button id="realBtn" class="${compareReal?'active':''}">Corrigidos pelo IPCA</button></div><small class="ipcanote">Modo atual: ${mode}. IPCA anual oficial do IBGE; Exercícios posteriores a 2025 permanecem nominais.</small></div>${ready.length?`<div class="comparecharts"><section class="chartcard card"><h3>Receita × empenho líquido × pago</h3><p>Totais dos meses disponíveis em cada exercício — ${mode}.</p><div class="chartbox"><canvas id="annualBars"></canvas></div></section><section class="chartcard card"><h3>Crescimento ${compareReal?'real':'nominal'} anual</h3><p>Variação de receita e pagamentos entre exercícios completos consecutivos.</p><div class="chartbox"><canvas id="growthLines"></canvas></div></section></div><div class="comparecharts"><section class="chartcard card"><h3>Composição da receita — ${compY}</h3><p>Classificação analítica pelas descrições de fonte, alínea e subalínea da API do TCESP.</p><div class="chartbox"><canvas id="revPie"></canvas></div></section><section class="chartcard card"><h3>Composição da despesa paga — ${compY}</h3><p>8 maiores credores + demais. A API usada pelo painel não traz função orçamentária da despesa.</p><div class="chartbox"><canvas id="paidPie"></canvas></div></section></div>`:""}<div class="comparegrid">${ready.slice().reverse().map(x=>`<div class="card compareyear"><h3>${x.y}${x.y===new Date().getFullYear()?' <small>(parcial)</small>':''}</h3>${x.dr||x.rr?`<small>${x.dr.toLocaleString("pt-BR")} despesas • ${x.rr.toLocaleString("pt-BR")} receitas</small><p><b>Receita</b><span>${brl(x.rec)}</span></p><p><b>Empenho líquido</b><span>${brl(x.net)}</span></p><p><b>Liquidado</b><span>${brl(x.liq)}</span></p><p><b>Pago</b><span>${brl(x.paid)}</span></p>`:`<small>Dados ainda não carregados.</small>`}</div>`).join("")}</div>${ready.length>1?`<div class="note card">Os totais abrangem os meses existentes em cada exercício. Um exercício parcial não deve ser comparado diretamente com 12 meses de um exercício encerrado. A correção pelo IPCA usa as taxas anuais do IBGE e expressa os exercícios encerrados em poder de compra de dezembro de 2025.</div>`:""}`;
 $("#nominalBtn")?.addEventListener("click",()=>{compareReal=false;compareYears()});$("#realBtn")?.addEventListener("click",()=>{compareReal=true;compareYears()});if(ready.length)requestAnimationFrame(()=>{annualBars($("#annualBars"),ready);if(growth.length>1)growthLines($("#growthLines"),growth);if(revComp.length)pie($("#revPie"),revComp);if(paidComp.length)pie($("#paidPie"),paidComp)})}
-function render(){syncYears();let view=currentViewData();$("#clearQ").hidden=!$("#q").value;renderAnalysisScope(view);cards(view);renderFreshness();$("#painel").hidden=tab!=="painel";$("#tableSec").hidden=!["despesas","receitas","gastos"].includes(tab);$("#travelSec").hidden=tab!=="diarias";$("#auditSec").hidden=tab!=="auditoria";$("#compareSec").hidden=tab!=="comparar";$("#electoralSec").hidden=tab!=="eleitoral";$("#entendaSec").hidden=tab!=="entenda";let count=0;if(tab==="painel")renderPanel(view);else if(tab==="diarias")count=renderTravel();else if(tab==="auditoria")audit();else if(tab==="comparar")compareYears();else if(tab==="entenda"||tab==="eleitoral"){}else count=renderTable();$("#status").textContent=(count?count.toLocaleString("pt-BR")+" linhas exibidas • ":"")+"base histórica permanente + atualizações locais/API • "+APP_VERSION}
+function render(){syncYears();let view=currentViewData();$("#clearQ").hidden=!$("#q").value;renderAnalysisScope(view);cards(view);renderFreshness();$("#painel").hidden=tab!=="painel";$("#tableSec").hidden=!["despesas","receitas","gastos"].includes(tab);$("#travelSec").hidden=tab!=="diarias";$("#auditSec").hidden=tab!=="auditoria";$("#compareSec").hidden=tab!=="comparar";$("#electoralSec").hidden=tab!=="eleitoral";$("#pncpSec").hidden=tab!=="pncp";$("#entendaSec").hidden=tab!=="entenda";let count=0;if(tab==="painel")renderPanel(view);else if(tab==="diarias")count=renderTravel();else if(tab==="auditoria")audit();else if(tab==="comparar")compareYears();else if(tab==="entenda"||tab==="eleitoral"||tab==="pncp"){}else count=renderTable();$("#status").textContent=(count?count.toLocaleString("pt-BR")+" linhas exibidas • ":"")+"base histórica permanente + atualizações locais/API • "+APP_VERSION}
 async function importData(raw,mesNum,anoOverride){let a=typeof raw==="string"?JSON.parse(raw.replace(/^```(?:json)?\s*/,"").replace(/\s*```$/,"").trim()):raw;if(!Array.isArray(a)||!a.length)throw Error("JSON sem registros");let t="evento" in a[0]?"despesas":"receitas",ano=anoOverride??+$("#ano").value;let rows=TCESPData.normalize(a,t,ano,mesNum);db[t]=db[t].filter(x=>!(+x.ano===ano&&+x.mesNum===mesNum)).concat(rows);db._localEdits??={};db._localEdits[TCESPData.key(ano,mesNum)]=new Date().toISOString();await save();render()}
 function download(name,text,type="application/json"){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 $("#backupBtn").onclick=()=>download(`${CITY.id}-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(db));$("#restore").onchange=async e=>{let x=JSON.parse(await e.target.files[0].text());if(!x.despesas||!x.receitas)return alert("Backup inválido");db=x;await save();syncYears();render();alert("Backup restaurado.")};$("#resetBtn").onclick=async()=>{if(!confirm("Restaurar a base histórica e as atualizações públicas? As alterações exclusivamente locais serão descartadas. Exporte um backup antes."))return;try{db=await loadPermanentBaseline(true);db.exercicios=[...new Set([...db.exercicios,...Object.keys(publication?.months||{}).map(k=>+k.slice(0,4))])];selectedYear=Math.max(...db.exercicios);await ensureYearLoaded(selectedYear);await save();syncYears();render();alert("Base histórica permanente restaurada.")}catch(e){alert("Não foi possível restaurar a base permanente: "+e.message)}};
@@ -601,7 +601,7 @@ initMunicipalityUI();
   try{let manifest=await fetchBaselineManifest(true);db._baselineManifest=manifest;db._baselineVersion=manifest.version;db.exercicios=[...new Set([...(db.exercicios||[]),...(manifest.exercicios||manifest.arquivos.map(x=>x.ano)).map(Number)])]}catch(e){initError=e;console.warn("Base histórica indisponível; dados locais preservados",e)}
   let pubYears=Object.keys(publication?.months||{}).map(k=>+k.slice(0,4));db.exercicios=[...new Set([...(db.exercicios||[]),...pubYears,new Date().getFullYear()])].filter(Number.isFinite);let latest=Math.max(...db.exercicios);selectedYear=latest;
   await ensureYearLoaded(latest);
-  let ht=location.hash.slice(1);if(ht==="fornecedores")ht="gastos";if(["painel","despesas","receitas","gastos","diarias","auditoria","comparar","entenda","eleitoral"].includes(ht)){tab=ht;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab))}
+  let ht=location.hash.slice(1);if(ht==="fornecedores")ht="gastos";if(["painel","despesas","receitas","gastos","diarias","auditoria","comparar","entenda","eleitoral","pncp"].includes(ht)){tab=ht;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab))}
   render();$("#ano").disabled=$("#yearBtn").disabled=$("#apiBtn").disabled=false;
   if(initError||publicationError)$("#status").textContent+=" • Alguma fonte indisponível; registros existentes preservados.";
   if(!hasUsableData(db))$("#status").textContent="Nenhum registro carregado. Selecione outro exercício ou consulte o TCESP.";
@@ -829,4 +829,68 @@ initMunicipalityUI();
   const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split("-").reverse().join("/"):null;
   const capital=typeof d.capital_social==="number"&&Number.isFinite(d.capital_social)&&d.capital_social>=0?d.capital_social:null;
   return {name:str(d.razao_social),trade:str(d.nome_fantasia),status:str(d.descricao_situacao_cadastral),statusDate:date(d.data_situacao_cadastral),started:date(d.data_inicio_atividade),legal:str(d.natureza_juridica),size:str(d.porte),branch:str(d.descricao_identificador_matriz_filial),cnae:str(d.cnae_fiscal_descricao),code:(typeof d.cnae_fiscal==="number"||typeof d.cnae_fiscal==="string")?String(d.cnae_fiscal):null,capital,city:str(d.municipio),uf:str(d.uf)};
+});
+
+/* Consulta documental PNCP */
+(function(recordLink,params){
+ const host=document.getElementById("pncpSec"),city=window.TCESP_CITY;if(!host||!city)return;
+ const find=s=>host.querySelector(s),form=find("form"),kind=find("[name=kind]"),modal=find("[name=modal]"),org=find("[name=org]"),start=find("[name=start]"),end=find("[name=end]"),status=find("[data-pncp-status]"),out=find("[data-pncp-results]"),next=find("[data-pncp-next]"),prev=find("[data-pncp-prev]"),pageInfo=find("[data-pncp-page]"),submit=find("[type=submit]");
+ const date=new Date(),local=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+ end.value=local(date);start.value=local(new Date(date.getFullYear(),date.getMonth(),1));find("[data-city]").textContent=city.nome;
+ const create=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text??"";if(parent)parent.append(e);return e};
+ const link=(parent,text,url)=>{if(!url)return;const a=create("a",text,parent);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a};
+ const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
+ let cityCode=null,current=null,page=1,totalPages=0,busy=false;
+ const displayDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10).split("-").reverse().join("/"):"—";
+ const money=v=>typeof v==="number"&&Number.isFinite(v)?new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v):"Não informado";
+ const updateFields=()=>{find("[data-modal-field]").hidden=kind.value==="contratos";find("[data-org-field]").hidden=kind.value!=="contratos";org.required=kind.value==="contratos"};
+ kind.onchange=updateFields;updateFields();
+ async function json(url){
+  const c=new AbortController(),timer=setTimeout(()=>c.abort(),25000);
+  try{const r=await fetch(url,{signal:c.signal,credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});if(r.status===204)return null;if(!r.ok)throw Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(timer)}
+ }
+ async function resolveCity(){if(cityCode)return cityCode;const a=await json("https://servicodados.ibge.gov.br/api/v1/localidades/estados/35/municipios");const c=a?.find(x=>norm(x.nome)===norm(city.nome));if(!c||!/^\d{7}$/.test(String(c.id)))throw Error("Código IBGE indisponível.");return cityCode=String(c.id)}
+ function buttons(){next.disabled=busy||!current||page>=totalPages;prev.disabled=busy||!current||page<=1;submit.disabled=busy;pageInfo.textContent=totalPages?`Página ${page} de ${totalPages}`:""}
+ async function query(p,settings){
+  if(busy)return;busy=true;current=null;totalPages=0;out.replaceChildren();status.textContent="Consultando a fonte oficial…";buttons();
+  try{
+   const code=settings.kind==="editais"?await resolveCity():"";
+   const url=params(settings.kind,settings.start,settings.end,settings.mod,code,settings.org,p);
+   const d=await json(url);const rows=d===null?[]:d.data;
+   if(!Array.isArray(rows)||d!==null&&(!Number.isInteger(d.totalPaginas)||d.totalPaginas<0||!Number.isInteger(d.totalRegistros)||d.totalRegistros<0))throw Error("Resposta inesperada do PNCP.");
+   const contract=settings.kind==="contratos";
+   if(rows.some(r=>contract?String(r.orgaoEntidade?.cnpj)!==settings.org:String(r.unidadeOrgao?.codigoIbge)!==code&&String(r.unidadeOrgao?.municipioId)!==code))throw Error("A resposta não confirmou o filtro solicitado; nenhum registro exibido.");
+   page=p;totalPages=d?.totalPaginas||0;current=settings;
+   status.textContent=`Consulta concluída em ${new Date().toLocaleString("pt-BR")} · ${d?.totalRegistros??0} registros informados pelo PNCP.`;
+   link(out,"Abrir resposta JSON oficial",url);
+   if(!rows.length){create("p","Nenhum registro retornado para estes filtros. Isso não demonstra inexistência de contratações.",out);return}
+   const wrap=create("div",null,out);wrap.style.overflowX="auto";const table=create("table",null,wrap),thead=create("thead",null,table),tr=create("tr",null,thead);
+   for(const label of ["Identificação","Órgão","Objeto",contract?"Valor global declarado":"Valor estimado","Publicação","Situação / modalidade","Documento oficial"])create("th",label,tr);
+   const body=create("tbody",null,table);
+   for(const r of rows){
+    const row=create("tr",null,body),id=r.numeroControlePNCP||r.numeroControle||"—";
+    create("td",id,row);const cell=create("td",r.orgaoEntidade?.razaoSocial||"Não informado",row);
+    const cnpj=String(r.orgaoEntidade?.cnpj||"");if(!contract&&/^\d{14}$/.test(cnpj)){const b=create("button","Consultar contratos do órgão",cell);b.type="button";b.onclick=()=>{kind.value="contratos";org.value=cnpj;updateFields();form.scrollIntoView({behavior:"smooth",block:"start"})}}
+    create("td",(contract?r.objetoContrato:r.objetoCompra)||"Não informado",row);create("td",money(contract?r.valorGlobal:r.valorTotalEstimado),row);create("td",displayDate(r.dataPublicacaoPncp),row);create("td",contract?[r.tipoContrato?.nome,r.dataVigenciaInicio?"Vigência: "+displayDate(r.dataVigenciaInicio)+" a "+displayDate(r.dataVigenciaFim):""].filter(Boolean).join(" · ")||"—":[r.situacaoCompraNome,r.modalidadeNome].filter(Boolean).join(" · ")||"—",row);
+    const doc=create("td",null,row);link(doc,"Abrir no PNCP",recordLink(id,settings.kind));
+   }
+   create("p","Valores declarados no PNCP não correspondem necessariamente a pagamentos efetuados. Aditivos e anexos devem ser consultados na ficha oficial. A busca de editais considera a localização da unidade, não exclusivamente a administração municipal; a busca de contratos considera o CNPJ informado, inclusive unidades de outras localidades.",out);
+  }catch(e){status.textContent="Consulta indisponível: "+e.message+" Utilize os links oficiais. Nenhum valor foi inferido."}
+  finally{busy=false;buttons()}
+ }
+ form.onsubmit=e=>{e.preventDefault();query(1,{kind:kind.value,start:start.value,end:end.value,mod:modal.value,org:org.value.replace(/[.\/\-\s]/g,"")})};
+ next.onclick=()=>{if(current&&page<totalPages)query(page+1,current)};prev.onclick=()=>{if(current&&page>1)query(page-1,current)};buttons();
+})(function(id,kind){
+ const m=/^(\d{14})-([12])-(\d{1,6})\/(\d{4})$/.exec(String(id||""));
+ if(!m||m[2]!== (kind==="contratos"?"2":"1")||Number(m[3])<1)return null;
+ return "https://pncp.gov.br/app/"+(kind==="contratos"?"contratos":"editais")+"/"+m[1]+"/"+m[4]+"/"+Number(m[3]);
+},function(kind,start,end,mod,city,org,page){
+ const valid=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+"T00:00:00Z"))&&new Date(s+"T00:00:00Z").toISOString().slice(0,10)===s;
+ if(!valid(start)||!valid(end)||start>end||(Date.parse(end)-Date.parse(start))/86400000>364)throw Error("Informe um período válido de até 365 dias.");
+ if(!Number.isInteger(page)||page<1)throw Error("Página inválida.");
+ const q={dataInicial:start.replace(/-/g,""),dataFinal:end.replace(/-/g,""),pagina:String(page),tamanhoPagina:"20"};
+ if(kind==="contratos"){if(!/^\d{14}$/.test(org))throw Error("Informe o CNPJ de 14 dígitos do órgão público.");q.cnpjOrgao=org}
+ else if(kind==="editais"){if(!/^\d{7}$/.test(city)||!["6","8","9"].includes(mod))throw Error("Município ou modalidade inválidos.");q.uf="SP";q.codigoMunicipioIbge=city;q.codigoModalidadeContratacao=mod}
+ else throw Error("Consulta inválida.");
+ return "https://pncp.gov.br/api/consulta/v1/"+(kind==="contratos"?"contratos":"contratacoes/publicacao")+"?"+Object.entries(q).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");
 });
