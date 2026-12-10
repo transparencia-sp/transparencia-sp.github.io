@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.1-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -607,3 +607,83 @@ initMunicipalityUI();
   if(!hasUsableData(db))$("#status").textContent="Nenhum registro carregado. Selecione outro exercício ou consulte o TCESP.";
   addEventListener("resize",()=>tab==="painel"&&renderPanel());
 })();
+
+/* Indicadores IBGE — IPCA mensal e população */
+(function(calculate) {
+  "use strict";
+  const api="https://servicodados.ibge.gov.br/api/v3/agregados/";
+  const normalize=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  const value=v=>{if(v==null||!(/^\d+(?:[.,]\d+)?$/.test(String(v).trim())))return null;const x=Number(String(v).replace(",","."));return Number.isFinite(x)&&x>0?x:null};
+  const money=v=>Number.isFinite(v)?brl(v):"—";
+  const integer=v=>Number.isFinite(v)?v.toLocaleString("pt-BR"):"—";
+  async function json(url){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+    try{const r=await fetch(url,{signal:controller.signal});if(!r.ok)throw Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(timer)}
+  }
+  async function series(table,variable,location,periods="all"){
+    const d=await json(`${api}${table}/periodos/${periods}/variaveis/${variable}?localidades=${encodeURIComponent(location)}`);
+    const s=d.find(v=>String(v.id)===String(variable))?.resultados?.[0]?.series?.[0]?.serie;
+    if(!s)throw Error("Série indisponível: "+table);
+    const out=Object.fromEntries(Object.entries(s).map(([k,v])=>[k,value(v)]).filter(([,v])=>v!==null));
+    if(!Object.keys(out).length)throw Error("Série vazia: "+table);return out;
+  }
+  async function population(){
+    const list=await json("https://servicodados.ibge.gov.br/api/v1/localidades/estados/35/municipios");
+    const city=list.find(c=>normalize(c.nome)===normalize(CITY.nome));
+    if(!city)throw Error("Município não localizado");
+    const loc=`N6[${city.id}]`,results=await Promise.allSettled([series(6579,9324,loc),series(4709,93,loc,"2022")]);
+    const p=results[0].status==="fulfilled"?results[0].value:{};
+    const census=results[1].status==="fulfilled"?results[1].value["2022"]:null;
+    if(census)p["2022"]=census;
+    if(!Object.keys(p).length)throw Error("População indisponível");
+    return {p,census:!!census,partial:results.some(x=>x.status==="rejected")};
+  }
+  let inflation=null,pop=null,errors=[],loading=null,attempted=false;
+  function load(){
+    if(loading)return loading;
+    attempted=true;errors=[];
+    loading=Promise.allSettled([inflation?Promise.resolve(inflation):series(1737,2266,"N1[1]"),pop?Promise.resolve(pop):population()]).then(([i,p])=>{
+      if(i.status==="fulfilled")inflation=i.value;else errors.push("IPCA: consulta indisponível.");
+      if(p.status==="fulfilled"){pop=p.value;if(pop.partial)errors.push("População: consulta parcialmente indisponível.")}else errors.push("População: consulta indisponível.");
+    }).finally(()=>{loading=null;if(tab==="comparar")draw()});
+    return loading;
+  }
+  function draw(){
+    const host=document.querySelector("#compareSec");if(!host||host.hidden||!db)return;
+    host.querySelector("#ibgeIndicators")?.remove();
+    const el=document.createElement("section");el.id="ibgeIndicators";el.className="card";el.style.margin="16px 0";el.style.padding="16px";
+    const keys=Object.keys(inflation||{}).filter(k=>/^\d{6}$/.test(k)).sort(),last=keys.at(-1),target=last?inflation[last]:null;
+    const years=[...new Set([...db.receitas,...db.despesas].map(r=>Number(r.ano)))].filter(Number.isInteger).sort((a,b)=>b-a);
+    const org=document.querySelector("#orgao").value;
+    const rows=years.map(y=>{
+      const rr=db.receitas.filter(r=>Number(r.ano)===y);
+      const dd=db.despesas.filter(r=>Number(r.ano)===y&&orgMatch(r.orgao,org)&&r.evento==="Valor Pago");
+      const a=calculate(rr,inflation,target),b=calculate(dd,inflation,target),p=pop?.p?.[y]??null;
+      const pc=v=>p&&Number.isFinite(v)?v/p:null;
+      const source=p?(y===2022&&pop.census?"Censo":"Estimativa"):"";
+      return `<tr>${[y,integer(p)+(source?" ("+source+")":""),`${a.months}/12 · ${b.months}/12`,money(a.nom),money(b.nom),money(a.real),money(b.real),money(pc(a.nom)),money(pc(b.nom)),money(pc(a.real)),money(pc(b.real))].map(x=>`<td style="padding:7px;white-space:nowrap;border-bottom:1px solid #dfe5e9">${esc(x)}</td>`).join("")}</tr>`;
+    }).join("");
+    const date=last?last.slice(4)+"/"+last.slice(0,4):"indisponível";
+    const heads=["Ano","População IBGE","Meses c/ registros (R / P)","Receita nominal","Pago nominal","Receita real","Pago real","Receita/hab. nominal","Pago/hab. nominal","Receita/hab. real","Pago/hab. real"];
+    el.innerHTML=`<h2>Indicadores IBGE — correção mensal e valores por habitante</h2><p>Data-base do IPCA: <strong>${esc(date)}</strong>. Município: ${esc(CITY.nome)}. Despesas: ${esc(org)}. Receitas: todos os órgãos da base, conforme o comparador original.</p><p>${loading?"Consultando IBGE…":errors.length?esc(errors.join(" ")):"Consulta concluída."} <button type="button" id="ibgeRetry">Atualizar dados IBGE</button></p><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.85rem"><thead><tr>${heads.map(h=>`<th scope="col" style="padding:7px;white-space:nowrap;text-align:left">${h}</th>`).join("")}</tr></thead><tbody>${rows||'<tr><td colspan="11">Nenhum exercício carregado.</td></tr>'}</tbody></table></div><p><small>R = receita; P = pagamentos. Cada registro é corrigido pela razão entre o número-índice do mês da data-base e o número-índice de sua competência TCESP. Se faltar IPCA para algum registro, o total real não é exibido. O indicador por habitante divide o total pela população do próprio exercício, sem interpolação ou anualização. Meses com registros não garantem completude; exercícios parciais não equivalem a exercícios completos. A receita não é filtrada por órgão. O comparador anterior utiliza uma aproximação anual distinta.</small></p><p><small>Fontes: <a href="https://sidra.ibge.gov.br/tabela/1737" target="_blank" rel="noopener noreferrer">IPCA (1737)</a> · <a href="https://sidra.ibge.gov.br/tabela/6579" target="_blank" rel="noopener noreferrer">Estimativas (6579)</a> · <a href="https://sidra.ibge.gov.br/tabela/4709" target="_blank" rel="noopener noreferrer">Censo 2022 (4709)</a> · TCESP (base do portal).</small></p>`;
+    host.prepend(el);
+    el.querySelector("#ibgeRetry").onclick=()=>{if(loading)return;inflation=null;pop=null;load();draw()};
+  }
+  if(typeof compareYears!=="function")return;
+  const original=compareYears;
+  compareYears=function(){original.apply(this,arguments);if(!attempted)load();draw()};
+  if(typeof tab!=="undefined"&&tab==="comparar"&&typeof db!=="undefined"&&db)compareYears();
+})(function(rows,index,base) {
+  if(!rows.length)return {nom:null,real:null,months:0};
+  let nom=0,real=0,valid=Number.isFinite(base)&&base>0;const months=new Set();
+  for(const row of rows){
+    const m=Number(row.mesNum), y=Number(row.ano), v=Number(row.valor);
+    if(!Number.isFinite(v)||row.valor==null||row.valor==="")return {nom:null,real:null,months:months.size};
+    nom+=v;
+    if(Number.isInteger(m)&&m>=1&&m<=12)months.add(m);
+    const k=String(y)+String(m).padStart(2,"0"),ix=index?.[k];
+    if(!Number.isInteger(m)||m<1||m>12||!Number.isFinite(ix)||ix<=0)valid=false;
+    else if(valid)real+=v*base/ix;
+  }
+  return {nom,real:valid?real:null,months:months.size};
+});
