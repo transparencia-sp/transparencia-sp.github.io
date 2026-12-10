@@ -13,6 +13,7 @@ on:
       - 'scripts/audit-browser.py'
       - 'scripts/update-electoral.py'
       - 'scripts/update.cjs'
+      - 'scripts/build-supplier-index.cjs'
       - 'scripts/update-emendas.py'
   workflow_dispatch:
     inputs:
@@ -42,6 +43,8 @@ jobs:
       - name: Verificar sintaxe, navegação e integridade
         run: |
           node --check app.js
+          node --check data-core.js
+          node --check scripts/build-supplier-index.cjs
           node --test scripts/data-core.test.cjs scripts/portal.test.cjs
           python3 scripts/update-electoral.py --self-test
           python3 scripts/update-emendas.py --self-test
@@ -80,6 +83,8 @@ jobs:
           if [ "$TSE_OUTCOME" = failure ] || [ "$CGU_OUTCOME" = failure ]; then
             echo "::warning::Uma extração complementar falhou; bases anteriores preservadas."
           fi
+      - name: Gerar cadastro de fornecedores para busca por nome
+        run: node scripts/build-supplier-index.cjs
       - name: Preparar publicação (limite de 1 GB)
         run: |
           mkdir -p /tmp/painel-publico

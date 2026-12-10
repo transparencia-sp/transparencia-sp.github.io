@@ -63,6 +63,21 @@ def check_page(page, viewport, mobile):
             assert int(row.get_attribute("data-cross-cents"))==expected["values"][i]
         return "Totais do mesmo CNPJ conferidos em dois arquivos reais (janeiro de 2026)."
     record(("mobile" if mobile else "desktop")+" cruzamento TCESP real",cross)
+    def supplier_name():
+        choose("cruzar")
+        page.locator('#crossSec [name="supplierName"]').fill("Noromix")
+        page.locator('#crossSec [data-supplier-id="10558895000138"]').wait_for(timeout=45000)
+        page.locator('#crossSec [data-supplier-id="10558895000138"]').click()
+        assert page.locator('#crossSec [name="cnpj"]').input_value()=="10558895000138"
+        page.locator('#crossSec [name="year"]').select_option("2026")
+        page.locator('#crossSec [name="start"]').select_option("2")
+        page.locator('#crossSec [name="end"]').select_option("2")
+        page.locator('#crossSec button[type="submit"]').click()
+        row=page.locator('#crossSec tr[data-cross-city="mendonca"]')
+        row.wait_for(timeout=90000)
+        assert int(row.get_attribute("data-cross-cents"))==67630406
+        return "Noromix localizada por nome; CNPJ preenchido e pagamento de fevereiro de 2026 conferido."
+    record(("mobile" if mobile else "desktop")+" busca por nome Noromix",supplier_name)
     def ask():
         choose("pergunte")
         page.locator('#askSec input[name="question"]').fill("Quanto a Prefeitura gastou em 2026?")

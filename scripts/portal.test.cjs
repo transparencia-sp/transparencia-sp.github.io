@@ -7,7 +7,7 @@ test("unique IDs and registered section targets",()=>{
  for(const tab of ["painel","despesas","receitas","gastos","diarias","auditoria","comparar","eleitoral","pncp","emendas","precos","pergunte","qualidade","entenda"])assert.ok(html.includes('data-tab="'+tab+'"'),tab);
 });
 test("visible header version and cache revision",()=>{
- const v=app.match(/APP_VERSION="([^"]+)"/)[1];assert.ok(html.includes(v+"</span>"));assert.ok(html.includes("app.js?v=151CENTRAL"));
+ const v=app.match(/APP_VERSION="([^"]+)"/)[1];assert.ok(html.includes(v+"</span>"));assert.ok(html.includes("app.js?v=152CENTRAL"));
 });
 test("no obsolete census reference",()=>{assert.ok(app.includes("series(4714,93"));assert.ok(!app.includes("series(4709,93"))});
 test("local reports and guarded CSV exports",()=>{assert.ok(app.includes('qualidade:"qualitySec"'));assert.ok(app.includes('!["despesas","receitas","gastos","diarias"].includes(tab)'))});
@@ -23,3 +23,5 @@ test("CGU partial coverage is disclosed",()=>{assert.ok(app.includes("excluded_i
 test("Rio Preto and cross-city supplier tab",()=>{const c=JSON.parse(fs.readFileSync("municipios.js","utf8").trim().replace(/^window\.TCESP_CITIES=/,"").replace(/;$/,""));assert.ok(c.some(x=>x.id==="sao-jose-do-rio-preto"&&x.years.includes(2024)));assert.ok(html.includes('id="crossSec"'));assert.ok(app.includes('cruzar:"crossSec"'));});
 
 test("cross supplier fields and core integration",()=>{assert.ok(app.includes("TCESPData.supplierPayments"));assert.ok(html.includes('name="start"'));assert.ok(app.includes("crossCents"))});
+
+test("Busca de fornecedor por nome e CNPJ",()=>{assert.ok(html.includes('name="supplierName"'));assert.ok(app.includes("TCESPData.supplierSearch"));assert.ok(app.includes("updates/suppliers.json"));});

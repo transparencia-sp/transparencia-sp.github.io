@@ -37,3 +37,6 @@ São José do Rio Preto: competências mensais TCESP a partir de 2024, com hist�
 
 ## Correção do cruzamento (1.5.1)
 O campo TCESP `id_fornecedor` pode conter `CNPJ - PESSOA JURÍDICA -` antes do número. A normalização reconhece esse prefixo e valida os dígitos verificadores, rejeitando CPF e identificadores ambíguos. A consulta permite competências e órgão; apresenta valores nominais, quantidade de eventos, falhas e totais sobre as competências comuns. Zero observado não é ausência de relação comercial. A auditoria compara os resultados da interface com a soma independente de dois arquivos mensais reais.
+
+## Busca empresarial por nome (1.5.2)
+O cadastro é gerado a partir dos arquivos mensais publicados, com validação de hash, competência e totais. Inclui apenas CNPJs numéricos válidos e nomes empresariais registrados pelo TCESP. A busca normaliza acentos e pontuação, mantém cada estabelecimento separado e exige seleção explícita. O cadastro cobre somente as competências indicadas em `coverage`; ausência de resultado não indica ausência de relações comerciais. A consulta por CNPJ continua independente do cadastro de nomes.
