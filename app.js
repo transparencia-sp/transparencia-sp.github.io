@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.1-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.2-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -396,7 +396,7 @@ function paidComposition(y){let d=db.despesas.filter(x=>x.ano==y),g=supplierGrou
 function compareYears(){let ys=[...new Set([...(db.exercicios||[]),...db.despesas.map(x=>+x.ano),...db.receitas.map(x=>+x.ano)])].filter(Boolean).sort((a,b)=>a-b),want=[...new Set([2020,2021,2022,2023,2024,2025,2026,...ys])].sort((a,b)=>a-b),raw=want.map(yearTotals),readyRaw=raw.filter(x=>x.dr||x.rr),ready=readyRaw.map(x=>{let f=compareReal&&x.y<=2025?ipcaFactorTo2025(x.y):1;return {...x,rec:x.rec*f,net:x.net*f,liq:x.liq*f,paid:x.paid*f}}),full=ready.filter(x=>{let ms=new Set(db.receitas.filter(r=>r.ano==x.y).map(r=>r.mesNum));let ds=new Set(db.despesas.filter(r=>r.ano==x.y).map(r=>r.mesNum));return ms.size===12&&ds.size===12}),growth=full.map((x,i)=>({y:x.y,recG:i?((x.rec/full[i-1].rec)-1)*100:NaN,paidG:i?((x.paid/full[i-1].paid)-1)*100:NaN})),latestFull=[...full].reverse().find(x=>x.y<=2025),selectedY=+$("#ano").value,selectedReady=readyRaw.some(x=>x.y===selectedY&&(x.dr||x.rr)),compY=selectedReady?selectedY:(latestFull?.y||2025),revComp=revenueComposition(compY),paidComp=paidComposition(compY),mode=compareReal?"valores reais, corrigidos pelo IPCA para reais de dez/2025":"valores nominais";
 $("#compareSec").innerHTML=`<div class="explain-hero card"><h2>Comparar exercícios</h2><p>Comparação gráfica e numérica dos exercícios já carregados nesta sessão/aparelho. Para incluir outro ano, selecione-o no filtro de exercício; o painel o carrega sob demanda. Exercícios parciais aparecem no gráfico de valores, mas não entram no cálculo de crescimento anual.</p><div class="modeSwitch"><button id="nominalBtn" class="${compareReal?'':'active'}">Valores nominais</button><button id="realBtn" class="${compareReal?'active':''}">Corrigidos pelo IPCA</button></div><small class="ipcanote">Modo atual: ${mode}. IPCA anual oficial do IBGE; Exercícios posteriores a 2025 permanecem nominais.</small></div>${ready.length?`<div class="comparecharts"><section class="chartcard card"><h3>Receita × empenho líquido × pago</h3><p>Totais dos meses disponíveis em cada exercício — ${mode}.</p><div class="chartbox"><canvas id="annualBars"></canvas></div></section><section class="chartcard card"><h3>Crescimento ${compareReal?'real':'nominal'} anual</h3><p>Variação de receita e pagamentos entre exercícios completos consecutivos.</p><div class="chartbox"><canvas id="growthLines"></canvas></div></section></div><div class="comparecharts"><section class="chartcard card"><h3>Composição da receita — ${compY}</h3><p>Classificação analítica pelas descrições de fonte, alínea e subalínea da API do TCESP.</p><div class="chartbox"><canvas id="revPie"></canvas></div></section><section class="chartcard card"><h3>Composição da despesa paga — ${compY}</h3><p>8 maiores credores + demais. A API usada pelo painel não traz função orçamentária da despesa.</p><div class="chartbox"><canvas id="paidPie"></canvas></div></section></div>`:""}<div class="comparegrid">${ready.slice().reverse().map(x=>`<div class="card compareyear"><h3>${x.y}${x.y===new Date().getFullYear()?' <small>(parcial)</small>':''}</h3>${x.dr||x.rr?`<small>${x.dr.toLocaleString("pt-BR")} despesas • ${x.rr.toLocaleString("pt-BR")} receitas</small><p><b>Receita</b><span>${brl(x.rec)}</span></p><p><b>Empenho líquido</b><span>${brl(x.net)}</span></p><p><b>Liquidado</b><span>${brl(x.liq)}</span></p><p><b>Pago</b><span>${brl(x.paid)}</span></p>`:`<small>Dados ainda não carregados.</small>`}</div>`).join("")}</div>${ready.length>1?`<div class="note card">Os totais abrangem os meses existentes em cada exercício. Um exercício parcial não deve ser comparado diretamente com 12 meses de um exercício encerrado. A correção pelo IPCA usa as taxas anuais do IBGE e expressa os exercícios encerrados em poder de compra de dezembro de 2025.</div>`:""}`;
 $("#nominalBtn")?.addEventListener("click",()=>{compareReal=false;compareYears()});$("#realBtn")?.addEventListener("click",()=>{compareReal=true;compareYears()});if(ready.length)requestAnimationFrame(()=>{annualBars($("#annualBars"),ready);if(growth.length>1)growthLines($("#growthLines"),growth);if(revComp.length)pie($("#revPie"),revComp);if(paidComp.length)pie($("#paidPie"),paidComp)})}
-function render(){syncYears();let view=currentViewData();$("#clearQ").hidden=!$("#q").value;renderAnalysisScope(view);cards(view);renderFreshness();$("#painel").hidden=tab!=="painel";$("#tableSec").hidden=!["despesas","receitas","gastos"].includes(tab);$("#travelSec").hidden=tab!=="diarias";$("#auditSec").hidden=tab!=="auditoria";$("#compareSec").hidden=tab!=="comparar";$("#entendaSec").hidden=tab!=="entenda";let count=0;if(tab==="painel")renderPanel(view);else if(tab==="diarias")count=renderTravel();else if(tab==="auditoria")audit();else if(tab==="comparar")compareYears();else if(tab==="entenda"){}else count=renderTable();$("#status").textContent=(count?count.toLocaleString("pt-BR")+" linhas exibidas • ":"")+"base histórica permanente + atualizações locais/API • "+APP_VERSION}
+function render(){syncYears();let view=currentViewData();$("#clearQ").hidden=!$("#q").value;renderAnalysisScope(view);cards(view);renderFreshness();$("#painel").hidden=tab!=="painel";$("#tableSec").hidden=!["despesas","receitas","gastos"].includes(tab);$("#travelSec").hidden=tab!=="diarias";$("#auditSec").hidden=tab!=="auditoria";$("#compareSec").hidden=tab!=="comparar";$("#electoralSec").hidden=tab!=="eleitoral";$("#entendaSec").hidden=tab!=="entenda";let count=0;if(tab==="painel")renderPanel(view);else if(tab==="diarias")count=renderTravel();else if(tab==="auditoria")audit();else if(tab==="comparar")compareYears();else if(tab==="entenda"||tab==="eleitoral"){}else count=renderTable();$("#status").textContent=(count?count.toLocaleString("pt-BR")+" linhas exibidas • ":"")+"base histórica permanente + atualizações locais/API • "+APP_VERSION}
 async function importData(raw,mesNum,anoOverride){let a=typeof raw==="string"?JSON.parse(raw.replace(/^```(?:json)?\s*/,"").replace(/\s*```$/,"").trim()):raw;if(!Array.isArray(a)||!a.length)throw Error("JSON sem registros");let t="evento" in a[0]?"despesas":"receitas",ano=anoOverride??+$("#ano").value;let rows=TCESPData.normalize(a,t,ano,mesNum);db[t]=db[t].filter(x=>!(+x.ano===ano&&+x.mesNum===mesNum)).concat(rows);db._localEdits??={};db._localEdits[TCESPData.key(ano,mesNum)]=new Date().toISOString();await save();render()}
 function download(name,text,type="application/json"){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 $("#backupBtn").onclick=()=>download(`${CITY.id}-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(db));$("#restore").onchange=async e=>{let x=JSON.parse(await e.target.files[0].text());if(!x.despesas||!x.receitas)return alert("Backup inválido");db=x;await save();syncYears();render();alert("Backup restaurado.")};$("#resetBtn").onclick=async()=>{if(!confirm("Restaurar a base histórica e as atualizações públicas? As alterações exclusivamente locais serão descartadas. Exporte um backup antes."))return;try{db=await loadPermanentBaseline(true);db.exercicios=[...new Set([...db.exercicios,...Object.keys(publication?.months||{}).map(k=>+k.slice(0,4))])];selectedYear=Math.max(...db.exercicios);await ensureYearLoaded(selectedYear);await save();syncYears();render();alert("Base histórica permanente restaurada.")}catch(e){alert("Não foi possível restaurar a base permanente: "+e.message)}};
@@ -601,7 +601,7 @@ initMunicipalityUI();
   try{let manifest=await fetchBaselineManifest(true);db._baselineManifest=manifest;db._baselineVersion=manifest.version;db.exercicios=[...new Set([...(db.exercicios||[]),...(manifest.exercicios||manifest.arquivos.map(x=>x.ano)).map(Number)])]}catch(e){initError=e;console.warn("Base histórica indisponível; dados locais preservados",e)}
   let pubYears=Object.keys(publication?.months||{}).map(k=>+k.slice(0,4));db.exercicios=[...new Set([...(db.exercicios||[]),...pubYears,new Date().getFullYear()])].filter(Number.isFinite);let latest=Math.max(...db.exercicios);selectedYear=latest;
   await ensureYearLoaded(latest);
-  let ht=location.hash.slice(1);if(ht==="fornecedores")ht="gastos";if(["painel","despesas","receitas","gastos","diarias","auditoria","comparar","entenda"].includes(ht)){tab=ht;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab))}
+  let ht=location.hash.slice(1);if(ht==="fornecedores")ht="gastos";if(["painel","despesas","receitas","gastos","diarias","auditoria","comparar","entenda","eleitoral"].includes(ht)){tab=ht;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab))}
   render();$("#ano").disabled=$("#yearBtn").disabled=$("#apiBtn").disabled=false;
   if(initError||publicationError)$("#status").textContent+=" • Alguma fonte indisponível; registros existentes preservados.";
   if(!hasUsableData(db))$("#status").textContent="Nenhum registro carregado. Selecione outro exercício ou consulte o TCESP.";
@@ -686,4 +686,50 @@ initMunicipalityUI();
     else if(valid)real+=v*base/ix;
   }
   return {nom,real:valid?real:null,months:months.size};
+});
+
+/* Consulta documental TSE: importação local, sem dados pessoais */
+(function(parse,aggregate){
+ const city=window.TCESP_CITY;if(!city)return;
+ const host=document.getElementById("electoralSec");if(!host)return;
+ const file=host.querySelector("input"),status=host.querySelector("[data-status]"),result=host.querySelector("[data-result]");
+ const brl=c=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(c/100);
+ const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
+ host.querySelector("[data-city]").textContent=city.nome;
+ file.addEventListener("change",async()=>{
+ const selected=file.files[0];result.replaceChildren();if(!selected){status.textContent="Nenhum arquivo selecionado.";return}
+ if(selected.size>120*1024*1024){status.textContent="Arquivo superior a 120 MB. Utilize o CSV estadual de SP, não o nacional.";return}
+ if(!/^despesas_contratadas_candidatos_2024_SP\.csv$/i.test(selected.name)){status.textContent="Selecione o arquivo oficial despesas_contratadas_candidatos_2024_SP.csv, extraído do ZIP de candidatos de 2024.";return}
+ file.disabled=true;status.textContent="Processando arquivo local…";
+ try{const buf=await selected.arrayBuffer();let csv;try{csv=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){csv=new TextDecoder("windows-1252").decode(buf)}
+ const a=aggregate(parse(csv),city.nome);const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buf)),x=>x.toString(16).padStart(2,"0")).join("");
+ if(!a.count){status.textContent="Nenhum lançamento localizado para o município neste arquivo. Isso não comprova ausência de despesas.";return}
+ status.textContent=`Arquivo local processado: ${selected.name} · ${a.count.toLocaleString("pt-BR")} registros.`;
+ result.append(text("h3","Soma dos registros de despesas contratadas: "+brl(a.total)));
+ const wrap=document.createElement("div");wrap.style.overflowX="auto";const table=document.createElement("table"),thead=document.createElement("thead"),tr=document.createElement("tr");for(const k of ["Natureza declarada","Registros","Valor nominal"])tr.append(text("th",k));thead.append(tr);table.append(thead);
+ const body=document.createElement("tbody");for(const g of a.groups){const tr=document.createElement("tr");tr.append(text("td",g.label),text("td",g.count.toLocaleString("pt-BR")),text("td",brl(g.cents)));body.append(tr)}table.append(body);wrap.append(table);result.append(wrap);
+ const digest=text("small","SHA-256 do arquivo importado: "+hash);digest.style.overflowWrap="anywhere";result.append(digest);
+ }catch(e){status.textContent="Não foi possível processar: "+e.message;result.replaceChildren()}finally{file.disabled=false}
+ });
+})(function*(s){
+ let row=[],v="",q=false,closed=false;
+ for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='"'){if(s[i+1]==='"'){v+='"';i++}else{q=false;closed=true}}else v+=c;continue}
+ if(c===';'||c==='\n'||c==='\r'){row.push(v);v="";closed=false;if(c!==';'){if(c==='\r'&&s[i+1]==='\n')i++;if(row.some(x=>x!==""))yield row;row=[]}continue}
+ if(c==='"'&&!v&&!closed){q=true;continue}if(closed||c==='"')throw Error("CSV inválido: aspas fora de posição.");v+=c}
+ if(q)throw Error("CSV truncado: aspas não encerradas.");if(v||row.length||closed){row.push(v);if(row.some(x=>x!==""))yield row}
+},function(rows,city){
+ const norm=x=>String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toUpperCase();
+ const it=rows[Symbol.iterator](),first=it.next();if(first.done)throw Error("Arquivo vazio.");
+ const h=first.value.map(x=>x.replace(/^\uFEFF/,"").trim().toUpperCase());
+ const names=["SG_UF","NM_UE","VR_DESPESA_CONTRATADA","DS_ORIGEM_DESPESA","ANO_ELEICAO"];
+ const idx=names.map(x=>h.indexOf(x));if(idx.some(x=>x<0))throw Error("Colunas exigidas ausentes: "+names.filter((_,i)=>idx[i]<0).join(", "));
+ const [uf,mun,val,cat,year]=idx;let count=0,total=0;const groups=new Map();
+ for(const row of { [Symbol.iterator]:()=>it }){if(row.length!==h.length)throw Error("Registro com número de campos divergente.");if(norm(row[uf])!=="SP"||norm(row[mun])!==norm(city))continue;
+ if(row[year].trim()!=="2024")throw Error("Arquivo não corresponde exclusivamente a 2024 para este município.");
+ const raw=row[val].trim();if(!/^-?\d+(?:[,.]\d{1,2})?$/.test(raw))throw Error("Valor monetário inválido no município.");
+ const [a,b=""]=raw.replace(",",".").replace(/^-/,"").split(".");const cents=(Number(a)*100+Number(b.padEnd(2,"0")))*(raw.startsWith("-")?-1:1);
+ if(!Number.isSafeInteger(cents)||!Number.isSafeInteger(total+cents))throw Error("Valor fora do intervalo seguro.");
+ const label=row[cat].trim()||"Sem classificação";const prev=groups.get(label)||{label,count:0,cents:0};prev.count++;prev.cents+=cents;groups.set(label,prev);count++;total+=cents;
+ }
+ return {count,total,groups:[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label,"pt-BR"))};
 });
