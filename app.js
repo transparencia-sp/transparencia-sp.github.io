@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.6-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.7-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -926,3 +926,68 @@ initMunicipalityUI();
  }
  btn.onclick=load;year.onchange=()=>{if(rows)render()};document.querySelector('nav button[data-tab="emendas"]')?.addEventListener("click",()=>{if(!rows)load()});if(location.hash==="#emendas")load();
 })();
+
+/* Document timeline: only source events, no inferred links */
+(function(dateParts,events){
+ const original=showPaymentDetails;
+ const add=(tag,v,p)=>{const e=document.createElement(tag);if(v!=null)e.textContent=String(v);if(p)p.append(e);return e};
+ const money=x=>x===null?"Não informado":brl(x);
+ function sectionFor(key){
+  const root=document.querySelector("#paymentDetailBody .payment-detail");if(!root)return;
+  const org=document.querySelector("#orgao").value;
+  const all=events(db.despesas.filter(x=>supplierKey(x)===key&&orgMatch(x.orgao,org)),dateParts);
+  const section=add("section",null);section.className="detail-section";section.id="documentTimeline";
+  add("h3","Linha do tempo documental — TCESP",section);
+  add("p","Credor identificado na base pelo mesmo identificador; órgão: "+org+". Inclui todos os exercícios já carregados neste aparelho. Para incluir outros, selecione o exercício no painel e abra novamente a ficha.",section);
+  add("p","Datas mensais sem dia válido aparecem como competência, não como data de ocorrência. Eventos de empenho, reforço, anulação, liquidação e pagamento são registros distintos e não devem ser somados como se fossem a mesma despesa.",section);
+  const bar=add("div",null,section);bar.style.display="flex";bar.style.flexWrap="wrap";bar.style.gap="10px";
+  const ylab=add("label","Exercício da base ",bar),year=add("select",null,ylab);
+  const elab=add("label","Evento ",bar),event=add("select",null,elab);
+  const dlab=add("label","Ordem ",bar),direction=add("select",null,dlab);
+  const option=(parent,label,value)=>{const o=add("option",label,parent);o.value=value;return o};
+  option(year,"Todos","");for(const y of [...new Set(all.map(x=>x.year))].filter(y=>Number.isInteger(y)&&y>=1900&&y<=9999).sort((a,b)=>b-a))option(year,y,String(y));
+  option(event,"Todos","");for(const e of [...new Set(all.map(x=>x.event))].sort((a,b)=>a.localeCompare(b,"pt-BR")))option(event,e,e);
+  option(direction,"Mais recentes primeiro","desc");option(direction,"Mais antigos primeiro","asc");
+  const info=add("p",null,section);info.setAttribute("role","status");
+  const wrap=add("div",null,section);wrap.className="detail-tablewrap";
+  const table=add("table",null,wrap);table.className="detail-table";
+  const th=add("thead",null,table),tr=add("tr",null,th);
+  for(const h of ["Data / competência","Precisão","Exercício","Evento","Órgão","Empenho","Valor registrado","Fonte"])add("th",h,tr).scope="col";
+  const body=add("tbody",null,table),nav=add("div",null,section);nav.style.display="flex";nav.style.gap="10px";nav.style.alignItems="center";
+  const prev=add("button","Anterior",nav),pageLabel=add("span",null,nav),next=add("button","Próxima",nav);prev.type=next.type="button";
+  const limit=40;let page=1;
+  function draw(){
+   const filtered=all.filter(x=>(!year.value||String(x.year)===year.value)&&(!event.value||x.event===event.value));
+   if(direction.value==="asc")filtered.sort((a,b)=>(a.key===0)-(b.key===0)||a.key-b.key||a.i-b.i);
+   const pages=Math.max(1,Math.ceil(filtered.length/limit));page=Math.min(page,pages);
+   info.textContent=`${filtered.length.toLocaleString("pt-BR")} lançamentos · ${filtered.filter(x=>x.precision==="Data registrada").length.toLocaleString("pt-BR")} com data registrada. Registros repetidos da fonte não foram descartados.`;
+   body.replaceChildren();
+   for(const r of filtered.slice((page-1)*limit,page*limit)){
+    const tr=add("tr",null,body);
+    const day=add("td",r.label,tr);if(r.rawDate)day.title="Campo original TCESP: "+r.rawDate;
+    for(const v of [r.precision,Number.isInteger(r.year)?r.year:"—",r.event,r.org,r.emp||"—",money(r.amount)])add("td",v,tr);
+    const source=add("td",null,tr);
+    if(Number.isInteger(r.year)&&r.year>=1900&&r.year<=9999){const a=add("a","Consultar exercício",source);a.href=tceExpenseUrl(r.year);a.target="_blank";a.rel="noopener noreferrer";a.title="No TCESP, localize o órgão, evento e empenho "+(r.emp||"não informado") }
+    else source.textContent="Exercício não informado";
+   }
+   if(!filtered.length){const tr=add("tr",null,body);add("td","Nenhum lançamento neste recorte.",tr).colSpan=8}
+   prev.disabled=page<=1;next.disabled=page>=pages;pageLabel.textContent=`Página ${page} de ${pages}`;
+  }
+  for(const x of [year,event,direction])x.onchange=()=>{page=1;draw()};
+  prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};draw();
+  const external=add("p",null,section);external.append("Documentação complementar: ");const pncp=add("a","Consultar editais e contratos (PNCP)",external);pncp.href="https://pncp.gov.br/app/contratos";pncp.target="_blank";pncp.rel="noopener noreferrer";
+  add("p","Datas de abertura de empresa e contratos do PNCP permanecem em fontes separadas. Nenhum vínculo entre pagamentos e contratos é inferido por coincidência de nomes, CNPJ ou datas.",section);
+  const identity=root.querySelector("#businessRegistry")||root.querySelector(".dossier-identity");if(identity)identity.after(section);else root.prepend(section);
+ }
+ showPaymentDetails=function(key){original.apply(this,arguments);sectionFor(key)};
+})(function(row){
+ const s=String(row.data??"").trim();
+ let m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s),y,mo,d;
+ if(m){[d,mo,y]=m.slice(1).map(Number)}else{m=/^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/.exec(s);if(m)[y,mo,d]=m.slice(1).map(Number)}
+ if(Number.isInteger(y)&&y>=1900&&y<=9999){const date=new Date(Date.UTC(y,mo-1,d));if(date.getUTCFullYear()===y&&date.getUTCMonth()===mo-1&&date.getUTCDate()===d)return {key:y*10000+mo*100+d,label:`${String(d).padStart(2,"0")}/${String(mo).padStart(2,"0")}/${y}`,precision:"Data registrada"}}
+ const cy=Number(row.ano),cm=Number(row.mesNum);
+ if(Number.isInteger(cy)&&cy>=1900&&cy<=9999&&Number.isInteger(cm)&&cm>=1&&cm<=12)return {key:cy*10000+cm*100,label:`${String(cm).padStart(2,"0")}/${cy}`,precision:"Somente competência"};
+ return {key:0,label:"Não informada",precision:"Sem data válida"};
+},function(rows,dateParts){
+ return rows.map((r,i)=>{const raw=r.valor,amount=raw==null||String(raw).trim()===""?null:Number(raw);return {i,...dateParts(r),year:Number(r.ano),month:Number(r.mesNum),event:String(r.evento||"Sem classificação"),org:String(r.orgao||"Não informado"),emp:String(r.empenho||""),amount:Number.isFinite(amount)?amount:null,rawDate:String(r.data??"")}}).sort((a,b)=>b.key-a.key||a.i-b.i);
+});
