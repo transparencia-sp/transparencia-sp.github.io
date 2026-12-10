@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.3-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.4-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -763,3 +763,70 @@ initMunicipalityUI();
  document.querySelector('nav button[data-tab="eleitoral"]')?.addEventListener("click",load);
  if(location.hash==="#eleitoral")load();
 })();
+
+/* Optional company registry lookup: public business data only */
+(function(getCnpj,project){
+  "use strict";
+  const official="https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/Cnpjreva_S.aspx";
+  const docs="https://www.gov.br/pt-br/servicos/consultar-cadastro-nacional-de-pessoas-juridicas";
+  const api="https://brasilapi.com.br/api/cnpj/v1/";
+  const cache=new Map();let lastRequest=0;
+  const create=(tag,text,parent)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e};
+  const link=(parent,label,url)=>{const a=create("a",label,parent);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a};
+  function show(section,id){
+    create("h3","Cadastro empresarial — CNPJ",section);
+    if(!id){create("p","Não há CNPJ numérico completo e válido nesta identificação. Nenhuma consulta externa foi realizada.",section);link(section,"Consulta oficial de CNPJ (inclusive outros formatos)",docs);return}
+    create("p","CNPJ: "+id.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,"$1.$2.$3/$4-$5"),section);
+    const links=create("p",null,section);link(links,"Comprovante oficial da Receita Federal",official);links.append(" · ");link(links,"Consulta oficial e quadro societário",docs);
+    create("p","Consulta complementar via BrasilAPI (serviço independente, baseado em dados públicos). Ao solicitar, seu navegador envia somente este CNPJ ao serviço externo. A consulta pode apresentar defasagem e não substitui a certidão oficial.",section);
+    const button=create("button","Consultar cadastro empresarial",section);button.type="button";
+    const status=create("p","Nenhuma consulta realizada.",section);status.setAttribute("role","status");
+    const results=create("div",null,section);
+    function display(entry){
+      results.replaceChildren();const d=entry.data;
+      status.textContent="Consultado em "+new Date(entry.at).toLocaleString("pt-BR")+" (não indica data de atualização da fonte).";
+      const fields=[["Razão social",d.name],["Nome fantasia",d.trade],["Situação cadastral",d.status],["Data da situação cadastral",d.statusDate],["Início de atividade",d.started],["Natureza jurídica",d.legal],["Porte",d.size],["Matriz/filial",d.branch],["CNAE principal",[d.code,d.cnae].filter(Boolean).join(" — ")],["Capital social declarado",d.capital==null?null:brl(d.capital)],["Município/UF",[d.city,d.uf].filter(Boolean).join(" / ")]];
+      const dl=create("dl",null,results);dl.style.display="grid";dl.style.gridTemplateColumns="minmax(100px,1fr) minmax(0,2fr)";dl.style.gap="6px 12px";
+      for(const [label,v] of fields){const dt=create("dt",label,dl);dt.style.fontWeight="600";const dd=create("dd",v||"Não informado",dl);dd.style.margin="0";dd.style.overflowWrap="anywhere"}
+      create("p","Dados cadastrais atuais, não históricos. Capital social não representa faturamento, patrimônio ou capacidade financeira. A situação cadastral não certifica regularidade de pagamentos ou contratos.",results);
+    }
+    button.onclick=async()=>{
+      if(button.disabled)return;
+      const cached=cache.get(id);if(cached&&Date.now()-cached.at<10*60*1000){display(cached);return}
+      if(Date.now()-lastRequest<1500){status.textContent="Aguarde alguns instantes antes de repetir a consulta.";return}
+      button.disabled=true;lastRequest=Date.now();status.textContent="Consultando cadastro…";results.replaceChildren();
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+      try{
+        const response=await fetch(api+id,{signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});
+        if(!response.ok){status.textContent=response.status===404?"Cadastro não encontrado no serviço complementar. Verifique na Receita Federal.":response.status===429?"Limite temporário de consultas. Utilize a fonte oficial.":"Serviço complementar indisponível. Utilize a fonte oficial.";return}
+        const data=project(await response.json(),id),entry={data,at:Date.now()};if(cache.size>=30)cache.delete(cache.keys().next().value);cache.set(id,entry);display(entry);
+      }catch(e){status.textContent="Não foi possível confirmar os dados nesta consulta. Utilize a fonte oficial."}finally{clearTimeout(timer);button.disabled=false}
+    };
+  }
+  if(typeof showPaymentDetails!=="function")return;
+  const original=showPaymentDetails;
+  showPaymentDetails=function(key){
+    original.apply(this,arguments);
+    const root=document.querySelector("#paymentDetailBody .payment-detail");if(!root)return;
+    const id=getCnpj(key);
+    if(!id&&!/CNPJ/i.test(String(key??"")))return;
+    const section=create("section",null);section.className="detail-section";section.id="businessRegistry";
+    show(section,id);const identity=root.querySelector(".dossier-identity");if(identity)identity.after(section);else root.prepend(section);
+  };
+})(function(input){
+  const raw=String(input??"").trim();
+  if(/CPF|PESSOA\s+F[ÍI]SICA|NOME:/i.test(raw))return null;
+  const clean=raw.replace(/^CNPJ\s*[:\-]?\s*/i,"").trim();
+  if(!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(clean))return null;
+  const id=clean.replace(/[.\/-]/g,"");
+  if(/^(\d)\1{13}$/.test(id))return null;
+  const digit=(s,w)=>{const r=w.reduce((sum,x,i)=>sum+x*Number(s[i]),0)%11;return r<2?0:11-r};
+  const first=digit(id,[5,4,3,2,9,8,7,6,5,4,3,2]),second=digit(id,[6,5,4,3,2,9,8,7,6,5,4,3,2]);
+  return first===Number(id[12])&&second===Number(id[13])?id:null;
+},function(d,id){
+  if(!d||String(d.cnpj??"").replace(/[.\/-]/g,"")!==id)throw Error("Identificador divergente na resposta");
+  const str=v=>typeof v==="string"&&v.trim()?v.trim():null;
+  const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split("-").reverse().join("/"):null;
+  const capital=typeof d.capital_social==="number"&&Number.isFinite(d.capital_social)&&d.capital_social>=0?d.capital_social:null;
+  return {name:str(d.razao_social),trade:str(d.nome_fantasia),status:str(d.descricao_situacao_cadastral),statusDate:date(d.data_situacao_cadastral),started:date(d.data_inicio_atividade),legal:str(d.natureza_juridica),size:str(d.porte),branch:str(d.descricao_identificador_matriz_filial),cnae:str(d.cnae_fiscal_descricao),code:(typeof d.cnae_fiscal==="number"||typeof d.cnae_fiscal==="string")?String(d.cnae_fiscal):null,capital,city:str(d.municipio),uf:str(d.uf)};
+});
