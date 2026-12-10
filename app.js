@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.4.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.4.1-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -906,7 +906,9 @@ initMunicipalityUI();
  let rows=null,meta=null;
  function render(){
   out.replaceChildren();const r=rows.filter(x=>!year.value||String(x.year)===year.value);
-  if(!r.length){add("p","Nenhum lançamento com município de destinação identificado neste recorte da base. Isso não demonstra ausência de emendas.",out);return}
+  const excluded=meta.excluded_identifiers?.[city.id];
+  if(excluded?.count){const note=add("div","",out);note.className="detail-note";add("strong","Cobertura parcial: "+excluded.count+" registro(s) com identificação fora do padrão oficial, excluídos dos totais e da tabela.",note);add("p","Valores desses registros, em separado, considerando todos os anos da base (não apenas o ano selecionado): empenhado "+br(excluded.emp)+" · liquidado "+br(excluded.liq)+" · pago "+br(excluded.paid)+" · restos a pagar pagos "+br(excluded.rp)+". Consulte a fonte original para esclarecimento. Não houve correção presumida de códigos.",note)}
+  if(!r.length){add("p","Nenhum lançamento com identificação validada neste recorte. Isso não demonstra ausência de emendas.",out);return}
   const sums=["emp","liq","paid","rp"].map(k=>r.reduce((s,x)=>s+x[k],0));if(!sums.every(Number.isSafeInteger))throw Error("Total fora do intervalo seguro");
   add("h3","Execução federal por local de destinação — "+(year.value||"todos os anos"),out);
   const dl=add("dl","",out);for(let i=0;i<4;i++){add("dt",["Empenhado","Liquidado","Pago","Restos a pagar pagos"][i],dl);add("dd",br(sums[i]),dl)}
@@ -921,8 +923,9 @@ initMunicipalityUI();
    const res=await fetch("updates/emendas.json",{cache:"no-store"});if(!res.ok)throw Error("HTTP");
    const d=await res.json(),r=d.cities?.[city.id];
    if(d.schema!==1||!Array.isArray(r)||!/^[a-f0-9]{64}$/.test(d.archive_sha256)||!Number.isFinite(Date.parse(d.extracted_at))||r.some(x=>!Number.isInteger(x.year)||!/^\d{12}$/.test(x.code)||!["author","kind","action"].every(k=>typeof x[k]==="string")||!["emp","liq","paid","rp"].every(k=>Number.isSafeInteger(x[k]))))throw Error("Invalid snapshot");
+   const q=d.excluded_identifiers?.[city.id];if(!q||!Number.isSafeInteger(q.count)||q.count<0||!["emp","liq","paid","rp"].every(k=>Number.isSafeInteger(q[k])))throw Error("Invalid exclusion metadata");
    rows=r;meta=d;year.replaceChildren(new Option("Todos os anos",""));for(const y of [...new Set(rows.map(x=>x.year))].sort((a,b)=>b-a))year.add(new Option(String(y),String(y)));
-   status.textContent="Base CGU consultada. Ano refere-se ao ano da emenda, não ao ano do pagamento.";render();
+   status.textContent=(q.count?"Base CGU consultada com ressalvas. ":"Base CGU consultada. ")+"Ano refere-se ao ano da emenda, não ao ano do pagamento.";render();
   }catch(e){rows=null;status.textContent="Resumo automático indisponível ou não validado. Consulte as fontes oficiais; nenhum valor foi inferido."}finally{btn.disabled=false}
  }
  btn.onclick=load;year.onchange=()=>{if(rows)render()};document.querySelector('nav button[data-tab="emendas"]')?.addEventListener("click",()=>{if(!rows)load()});if(location.hash==="#emendas")load();

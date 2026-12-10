@@ -28,3 +28,6 @@ O workflow inclui teste de navegação em Chromium desktop e viewport móvel (n�
 Os importadores reconhecem o campo de ano AA_ELEICAO do TSE (ou ANO_ELEICAO, sem ambiguidade) e variantes explícitas dos cabeçalhos CGU; campos não reconhecidos interrompem a extração. A auditoria fixa Ubuntu 24.04. O resumo de execução distingue falhas toleradas de sucesso real da extração.
 
 A interface 1.4.0 separa indicadores financeiros dos módulos com parâmetros próprios e reorganiza navegação e manutenção local, sem alterar as fórmulas ou as fontes de dados.
+
+## Tratamento de identificadores CGU fora do padrão (1.4.1)
+Registros com código fora dos 12 dígitos previstos no dicionário oficial ou divergência entre código e ano são segregados; seus valores e contagens ficam em campo de controle por município, separado dos totais validados. A interface informa a cobertura parcial e os valores segregados para todos os anos. Não há preenchimento ou correção presumida. Valores monetários inválidos continuam interrompendo a extração.

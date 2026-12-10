@@ -24,7 +24,7 @@ def cents(s):
 
 FIELDS = ["codigo da emenda","ano da emenda","tipo da emenda","nome do autor da emenda","municipio","uf","nome acao","valor empenhado","valor liquidado","valor pago","valor restos a pagar pagos"]
 
-def aggregate(stream, cities):
+def aggregate(stream, cities, quality=None):
     reader = csv.reader(stream, delimiter=";", strict=True)
     header = next(reader, [])
     h = [header_key(x) for x in header]
@@ -53,6 +53,7 @@ def aggregate(stream, cities):
     lookup = {norm(c["nome"]):c["id"] for c in cities}
     result = {c["id"]: {} for c in cities}
     matched = 0
+    rejected = {c["id"]: {"count":0,"emp":0,"liq":0,"paid":0,"rp":0,"reasons":{}} for c in cities}
     for row in reader:
         if not row: continue
         if len(row) != len(h): raise ValueError("Malformed CSV")
@@ -60,13 +61,22 @@ def aggregate(stream, cities):
         city = lookup.get(norm(mun))
         if city is None or norm(uf) not in {"sp","sao paulo"}: continue
         if not re.fullmatch(r"\d{12}",code) or not re.fullmatch(r"20\d{2}",year) or code[:4] != year:
-            raise ValueError("Unexpected amendment identification")
+            reason = "codigo_fora_padrao" if not re.fullmatch(r"\d{12}",code) else ("ano_fora_padrao" if not re.fullmatch(r"20\d{2}",year) else "ano_divergente")
+            q = rejected[city]
+            q["count"] += 1
+            q["reasons"][reason] = q["reasons"].get(reason,0)+1
+            for k,v in zip(("emp","liq","paid","rp"),(emp,liq,paid,rp)):
+                q[k] += cents(v)
+            matched += 1
+            continue
         key = (code,kind,author,action)
         g = result[city].setdefault(key, {"code":code,"year":int(year),"kind":kind,"author":author,"action":action,"emp":0,"liq":0,"paid":0,"rp":0,"count":0})
         for k,v in zip(("emp","liq","paid","rp"),(emp,liq,paid,rp)): g[k] += cents(v)
         g["count"] += 1
         matched += 1
     if not matched: raise ValueError("No matching municipality: preserve prior file")
+    if quality is not None: quality.update(rejected)
+    print("CGU excluded identifier counts by municipality:", {k:v["count"] for k,v in rejected.items()},flush=True)
     return {k:sorted(v.values(),key=lambda x:(-x["year"],x["author"],x["code"],x["action"])) for k,v in result.items()}
 
 def test():
@@ -80,6 +90,11 @@ def test():
         try: cents(x)
         except ValueError: continue
         raise AssertionError("Invalid amount")
+    quality = {}
+    bad = s + 'INVALIDO;2026;Individual;Autor Teste;Mendonça;SP;Saúde;100,00;90,00;80,00;10,00\n'
+    assert aggregate(io.StringIO(bad),[{"id":"mendonca","nome":"Mendonça"}],quality)["mendonca"] == r
+    assert quality["mendonca"]["count"] == 1 and quality["mendonca"]["paid"] == 8000
+    assert quality["mendonca"]["reasons"] == {"codigo_fora_padrao":1}
     print("CGU aggregation self-test passed")
 
 def main():
@@ -88,7 +103,7 @@ def main():
     if OUT.exists() and "--force" not in sys.argv:
         try:
             p=json.loads(OUT.read_text(encoding="utf-8"))
-            if p["schema"]==1 and (datetime.now(timezone.utc)-datetime.fromisoformat(p["extracted_at"])).days<7: return
+            if p["schema"]==1 and isinstance(p.get("excluded_identifiers"),dict) and (datetime.now(timezone.utc)-datetime.fromisoformat(p["extracted_at"])).days<7: return
         except (ValueError,KeyError,TypeError): pass
     raw=(ROOT/"municipios.js").read_text(encoding="utf-8")
     match=re.search(r"window\.TCESP_CITIES\s*=\s*(\[.*?\]);",raw,re.S)
@@ -109,8 +124,9 @@ def main():
             with z.open(members[0]) as stream: data=stream.read()
         try: text=data.decode("utf-8-sig")
         except UnicodeDecodeError: text=data.decode("latin-1")
-        result=aggregate(io.StringIO(text,newline=""),cities)
-    payload={"schema":1,"source":URL,"member":MEMBER,"archive_sha256":sha.hexdigest(),"extracted_at":datetime.now(timezone.utc).isoformat(),"cities":result}
+        quality={}
+        result=aggregate(io.StringIO(text,newline=""),cities,quality)
+    payload={"schema":1,"source":URL,"member":MEMBER,"archive_sha256":sha.hexdigest(),"extracted_at":datetime.now(timezone.utc).isoformat(),"cities":result,"excluded_identifiers":quality}
     OUT.parent.mkdir(parents=True,exist_ok=True)
     tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(payload,ensure_ascii=False,separators=(",",":"))+"\n",encoding="utf-8");os.replace(tmp,OUT)
     print("CGU snapshot generated for",len(result),"municipalities")
