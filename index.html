@@ -28,7 +28,7 @@
 })();
 </script>
 </head><body>
-<header><div><div class="brandline"><b id="brandTitle">Transparência SP</b><span class="version-badge">v1.3.1-central</span></div><small>Painel unificado de receitas e despesas municipais • dados TCESP</small></div><button id="installBtn" hidden>Instalar</button></header>
+<header><div><div class="brandline"><b id="brandTitle">Transparência SP</b><span class="version-badge">v1.3.2-central</span></div><small>Painel unificado de receitas e despesas municipais • dados TCESP</small></div><button id="installBtn" hidden>Instalar</button></header>
 <section id="municipalHome" class="card" hidden style="margin:1rem;padding:1.5rem"><h1>Transparência SP</h1><p>Escolha um município para consultar receitas, despesas e indicadores do TCESP.</p><div id="municipalLinks" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px"></div></section><main id="municipalMain" hidden>
 <section class="controls card">
 <label class="municipio-control">Município<select id="municipio"></select></label><label>Exercício<select id="ano"><option value="2026">2026</option><option value="2025">2025</option></select></label><label>Mês<select id="mes"><option value="0">Ano inteiro</option></select></label>
@@ -70,5 +70,5 @@
   <div id="paymentDetailBody"></div>
 </dialog>
 <script src="seed-data.js?v=120CENTRAL-20261206"></script><script src="data-core.js?v=120CENTRAL-20261206"></script><script>
-if(window.TCESP_CITY){document.getElementById('municipalMain').hidden=false;const s=document.createElement('script');s.src='app.js?v=131CENTRAL-20261210';document.body.appendChild(s)}else{document.getElementById('municipalHome').hidden=false;for(const c of [...window.TCESP_CITIES].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))){const a=document.createElement('a');a.href='?municipio='+encodeURIComponent(c.id);a.textContent=c.nome;a.className='card';a.style.padding='12px';document.getElementById('municipalLinks').appendChild(a)}}
+if(window.TCESP_CITY){document.getElementById('municipalMain').hidden=false;const s=document.createElement('script');s.src='app.js?v=132CENTRAL-20261210';document.body.appendChild(s)}else{document.getElementById('municipalHome').hidden=false;for(const c of [...window.TCESP_CITIES].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))){const a=document.createElement('a');a.href='?municipio='+encodeURIComponent(c.id);a.textContent=c.nome;a.className='card';a.style.padding='12px';document.getElementById('municipalLinks').appendChild(a)}}
 </script></body></html>

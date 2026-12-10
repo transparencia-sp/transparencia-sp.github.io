@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.3.1-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.3.2-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -1194,7 +1194,7 @@ initMunicipalityUI();
  const host=document.getElementById("qualitySec"),state=host.querySelector("[data-quality-status]"),out=host.querySelector("[data-quality-out]"),check=host.querySelector("[data-quality-check]");
  const add=(tag,v,p)=>{const e=document.createElement(tag);e.textContent=v==null?"":String(v);p.append(e);return e};
  const menu=document.getElementById("moduleSelect");for(const b of nav.querySelectorAll("button[data-tab]")){const opt=add("option",b.textContent,menu);opt.value=b.dataset.tab}
- menu.onchange=()=>selectTab(menu.value);
+ menu.onchange=()=>{const selected=[...nav.querySelectorAll("button[data-tab]")].find(b=>b.dataset.tab===menu.value);if(selected)selected.click()};
  const sync=()=>{menu.value=tab;for(const b of nav.querySelectorAll("button[data-tab]")){if(b.dataset.tab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")}};
  const renderOriginal=render;render=function(){renderOriginal.apply(this,arguments);sync();if(tab==="qualidade")drawLocal()};
  function drawLocal(){

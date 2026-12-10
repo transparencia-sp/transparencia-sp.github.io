@@ -1,6 +1,6 @@
 # Transparência SP — nota metodológica geral
 
-Versão 1.3.1. Projeto independente de consulta a dados públicos. O portal não é órgão de controle, não certifica regularidade e não substitui documentos originais.
+Versão 1.3.2. Projeto independente de consulta a dados públicos. O portal não é órgão de controle, não certifica regularidade e não substitui documentos originais.
 
 ## Fontes e recortes
 - TCESP: receitas e despesas por competência, exercício e órgão. Empenho, reforço, anulação, liquidação e pagamento são eventos distintos. Não somar fases como despesa total. Meses com registros não provam completude. Bases publicadas são verificadas por hash; importações locais podem alterar a visão.
@@ -21,3 +21,6 @@ Consultas externas são iniciadas pelo visitante ou pelas rotinas públicas indi
 
 ## Conferência
 Fontes: https://transparencia.tce.sp.gov.br/ ; https://sidra.ibge.gov.br/ ; https://dadosabertos.tse.jus.br/ ; https://pncp.gov.br/ ; https://portaldatransparencia.gov.br/ ; https://www.gov.br/receitafederal/ . Consulte o histórico de execução do GitHub Actions e preserve os documentos originais.
+
+## Auditoria funcional piloto
+O workflow inclui teste de navegação em Chromium desktop e viewport móvel (não equivale a Safari/iOS), inicialização, abas, consultas, relatório e ficha de credor de Mendonça. O resultado fica registrado no artefato auditoria-mendonca. As rotinas TSE/CGU também tentam a primeira carga nas publicações de código, preservando os snapshots anteriores em falha. Não há garantia de disponibilidade externa ou de completude dos valores.

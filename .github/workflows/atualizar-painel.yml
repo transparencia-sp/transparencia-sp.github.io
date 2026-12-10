@@ -10,6 +10,9 @@ on:
       - 'data-core.js'
       - 'sw.js'
       - '.github/workflows/atualizar-painel.yml'
+      - 'scripts/audit-browser.py'
+      - 'scripts/update-electoral.py'
+      - 'scripts/update-emendas.py'
   workflow_dispatch:
     inputs:
       ano:
@@ -47,12 +50,10 @@ jobs:
           UPDATE_YEAR: ${{ inputs.ano }}
         run: node scripts/update.cjs
       - name: Atualizar resumo eleitoral TSE (mensal, quando necessário)
-        if: github.event_name != 'push'
         continue-on-error: true
         timeout-minutes: 25
         run: python3 scripts/update-electoral.py
       - name: Atualizar emendas CGU (semanal, quando necessário)
-        if: github.event_name != 'push'
         continue-on-error: true
         timeout-minutes: 12
         run: python3 scripts/update-emendas.py
@@ -63,13 +64,12 @@ jobs:
           cp -r updates /tmp/painel-publico/
           test "$(du -sb /tmp/painel-publico | cut -f1)" -lt 1000000000
       - name: Persistir bases validadas
-        if: github.event_name != 'push'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add updates
           if ! git diff --cached --quiet; then
-            git commit -m 'Atualização automática das competências TCESP'
+            git commit -m 'Atualização automática das bases públicas'
             git push origin HEAD:main
           fi
       - uses: actions/upload-pages-artifact@v3
@@ -88,3 +88,25 @@ jobs:
       - name: Publicar no GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+  auditar:
+    needs: publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Instalar navegador de testes
+        run: |
+          python3 -m pip install playwright==1.56.0
+          python3 -m playwright install --with-deps chromium
+      - name: Auditoria de navegação em Mendonça
+        run: python3 scripts/audit-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auditoria-mendonca
+          path: audit-results.json
+          if-no-files-found: warn
