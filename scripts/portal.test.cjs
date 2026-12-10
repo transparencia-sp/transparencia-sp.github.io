@@ -7,7 +7,7 @@ test("unique IDs and registered section targets",()=>{
  for(const tab of ["painel","despesas","receitas","gastos","diarias","auditoria","comparar","eleitoral","pncp","emendas","precos","pergunte","qualidade","entenda"])assert.ok(html.includes('data-tab="'+tab+'"'),tab);
 });
 test("visible header version and cache revision",()=>{
- const v=app.match(/APP_VERSION="([^"]+)"/)[1];assert.ok(html.includes(v+"</span>"));assert.ok(html.includes("app.js?v=141CENTRAL"));
+ const v=app.match(/APP_VERSION="([^"]+)"/)[1];assert.ok(html.includes(v+"</span>"));assert.ok(html.includes("app.js?v=150CENTRAL"));
 });
 test("no obsolete census reference",()=>{assert.ok(app.includes("series(4714,93"));assert.ok(!app.includes("series(4709,93"))});
 test("local reports and guarded CSV exports",()=>{assert.ok(app.includes('qualidade:"qualitySec"'));assert.ok(app.includes('!["despesas","receitas","gastos","diarias"].includes(tab)'))});
@@ -19,3 +19,5 @@ test("TSE accepts actual year field and legacy alias",()=>assert.ok(app.includes
 test("visual workspace preserves essential elements",()=>{for(const id of ["workspaceTitle","sectionCategory","quickReport","financialSummary","citySearch","municipalLinks"])assert.ok(html.includes('id="'+id+'"'),id);assert.ok(html.includes("style.css?v=140CENTRAL"));assert.ok(html.includes('class="portal-layout"'));});
 
 test("CGU partial coverage is disclosed",()=>{assert.ok(app.includes("excluded_identifiers"));assert.ok(app.includes("Cobertura parcial:"))});
+
+test("Rio Preto and cross-city supplier tab",()=>{const c=JSON.parse(fs.readFileSync("municipios.js","utf8").trim().replace(/^window\.TCESP_CITIES=/,"").replace(/;$/,""));assert.ok(c.some(x=>x.id==="sao-jose-do-rio-preto"&&x.years.includes(2024)));assert.ok(html.includes('id="crossSec"'));assert.ok(app.includes('cruzar:"crossSec"'));});

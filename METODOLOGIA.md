@@ -31,3 +31,6 @@ A interface 1.4.0 separa indicadores financeiros dos módulos com parâmetros pr
 
 ## Tratamento de identificadores CGU fora do padrão (1.4.1)
 Registros com código fora dos 12 dígitos previstos no dicionário oficial ou divergência entre código e ano são segregados; seus valores e contagens ficam em campo de controle por município, separado dos totais validados. A interface informa a cobertura parcial e os valores segregados para todos os anos. Não há preenchimento ou correção presumida. Valores monetários inválidos continuam interrompendo a extração.
+
+## Expansão e cruzamento de fornecedores — 1.5.0
+São José do Rio Preto: competências mensais TCESP a partir de 2024, com histórico progressivo e cobertura explicitada. Cruzamento por CNPJ numérico completo e dígitos verificadores, de 2 a 4 municípios por exercício, sem agrupamento por nome ou CPF. Utiliza os arquivos mensais com hash e, na ausência deles, a API de despesas. Preços unitários exigem itens e resultados homologados do PNCP, com identificação do fornecedor e da unidade compradora; os registros não são automaticamente associados aos pagamentos TCESP. Não se atribuem diferenças de valores à qualidade de gestão nem se conclui sobrepreço a partir de agregados.

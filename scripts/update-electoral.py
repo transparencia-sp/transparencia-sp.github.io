@@ -95,7 +95,8 @@ def main():
         try:
             existing = json.loads(OUT.read_text(encoding="utf-8"))
             age = datetime.now(timezone.utc) - datetime.fromisoformat(existing["extracted_at"])
-            if age.days < 30 and existing["schema"] == 1:
+            configured=json.loads((ROOT/"municipios.js").read_text(encoding="utf-8").strip().removeprefix("window.TCESP_CITIES=").removesuffix(";"))
+            if age.days < 30 and existing["schema"] == 1 and set(existing.get("cities",{})) == {c["id"] for c in configured}:
                 print("TSE snapshot is less than 30 days old")
                 return
         except (ValueError, KeyError, TypeError):

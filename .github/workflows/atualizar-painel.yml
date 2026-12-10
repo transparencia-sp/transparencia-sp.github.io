@@ -12,6 +12,7 @@ on:
       - '.github/workflows/atualizar-painel.yml'
       - 'scripts/audit-browser.py'
       - 'scripts/update-electoral.py'
+      - 'scripts/update.cjs'
       - 'scripts/update-emendas.py'
   workflow_dispatch:
     inputs:
@@ -49,6 +50,14 @@ jobs:
         env:
           UPDATE_YEAR: ${{ inputs.ano }}
         run: node scripts/update.cjs
+      - name: Completar base histórica de Rio Preto (2024 a 2026)
+        continue-on-error: true
+        timeout-minutes: 35
+        env:
+          UPDATE_CITY: sao-jose-do-rio-preto
+          FILL_ONLY: '1'
+        run: |
+          for y in 2024 2025 2026; do UPDATE_YEAR="$y" node scripts/update.cjs || exit 1; done
       - name: Atualizar resumo eleitoral TSE (mensal, quando necessário)
         id: tse
         continue-on-error: true

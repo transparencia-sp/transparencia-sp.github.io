@@ -103,7 +103,8 @@ def main():
     if OUT.exists() and "--force" not in sys.argv:
         try:
             p=json.loads(OUT.read_text(encoding="utf-8"))
-            if p["schema"]==1 and isinstance(p.get("excluded_identifiers"),dict) and (datetime.now(timezone.utc)-datetime.fromisoformat(p["extracted_at"])).days<7: return
+            configured=json.loads((ROOT/"municipios.js").read_text(encoding="utf-8").strip().removeprefix("window.TCESP_CITIES=").removesuffix(";"))
+            if p["schema"]==1 and isinstance(p.get("excluded_identifiers"),dict) and set(p.get("cities",{}))=={c["id"] for c in configured} and (datetime.now(timezone.utc)-datetime.fromisoformat(p["extracted_at"])).days<7: return
         except (ValueError,KeyError,TypeError): pass
     raw=(ROOT/"municipios.js").read_text(encoding="utf-8")
     match=re.search(r"window\.TCESP_CITIES\s*=\s*(\[.*?\]);",raw,re.S)
