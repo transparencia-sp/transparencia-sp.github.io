@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.5.2-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.5.3-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -1045,6 +1045,8 @@ initMunicipalityUI();
  const sectionByTab={painel:"painel",despesas:"tableSec",receitas:"tableSec",gastos:"tableSec",diarias:"travelSec",auditoria:"auditSec",comparar:"compareSec",eleitoral:"electoralSec",pncp:"pncpSec",emendas:"emendasSec",precos:"pricesSec",cruzar:"crossSec",pergunte:"askSec",qualidade:"qualitySec",entenda:"entendaSec"};
  const generalSources={painel:["https://transparencia.tce.sp.gov.br/"],despesas:["https://transparencia.tce.sp.gov.br/"],receitas:["https://transparencia.tce.sp.gov.br/"],gastos:["https://transparencia.tce.sp.gov.br/"],diarias:["https://transparencia.tce.sp.gov.br/"],auditoria:["https://transparencia.tce.sp.gov.br/"],comparar:["https://transparencia.tce.sp.gov.br/","https://sidra.ibge.gov.br/tabela/1737","https://sidra.ibge.gov.br/tabela/6579"],eleitoral:["https://dadosabertos.tse.jus.br/dataset/prestacao-de-contas-eleitorais-2024"],pncp:["https://pncp.gov.br/app/editais","https://pncp.gov.br/app/contratos"],emendas:["https://portaldatransparencia.gov.br/emendas/consulta"],precos:["https://pncp.gov.br/app/editais"],cruzar:["https://transparencia.tce.sp.gov.br/","https://pncp.gov.br/app/editais"],pergunte:["https://transparencia.tce.sp.gov.br/"],entenda:["https://transparencia.tce.sp.gov.br/"]};
  const visible=e=>!e.closest("[hidden]")&&getComputedStyle(e).display!=="none"&&getComputedStyle(e).visibility!=="hidden";
+ const reportStatus=document.getElementById("reportStatus");
+ function reportMessage(message,target){reportStatus.textContent=message;reportStatus.hidden=!message;if(target?.closest("#paymentDialog")){let local=target.querySelector("[data-report-message]");if(!local){local=document.createElement("p");local.dataset.reportMessage="";local.setAttribute("role","status");target.prepend(local)}local.textContent=message}}
  const add=(doc,parent,tag,text)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=String(text);parent.append(e);return e};
  const button=(doc,parent,label,handler)=>{const b=add(doc,parent,"button",label);b.type="button";b.onclick=handler;return b};
  function snapshot(target,label,dossier=false){
@@ -1074,16 +1076,19 @@ initMunicipalityUI();
   const q=document.getElementById("q");
   const globalFilters={exercicio:selectLabel("ano"),mes:selectLabel("mes"),orgao:selectLabel("orgao"),pesquisa:clean(q?.value||"")||"Sem texto"};
   const notes=["Reprodução local do conteúdo textual e tabular presente na seção consultada; gráficos, elementos ocultos e outras páginas de resultados não são incluídos.","Os controles registram o estado atual da interface e podem não corresponder à última consulta externa executada; cotejar com os parâmetros e fontes exibidos nos resultados.","Valores e registros refletem a base disponível neste aparelho no momento da geração, inclusive eventuais importações locais. Ausência de registro não comprova inexistência do fato.","O relatório não é certidão oficial, auditoria, assinatura digital ou prova de autenticidade dos dados de origem.","O SHA-256 refere-se aos bytes UTF-8 do anexo JSON gerado conjuntamente, não aos bytes do PDF nem à integralidade da base oficial."];
-  if(["pncp","precos","emendas","eleitoral","pergunte"].includes(tab)&&!dossier)notes.push("Os filtros globais do TCESP são registrados apenas como contexto; a consulta desta aba possui parâmetros próprios.");
+  if(["pncp","precos","cruzar","emendas","eleitoral","pergunte"].includes(tab)&&!dossier)notes.push("Os filtros globais do TCESP são registrados apenas como contexto; a consulta desta aba possui parâmetros próprios.");
   return {schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,scope:label,portal:"https://transparencia-sp.github.io/",globalFilters,controls,notes,lines,tables,sources:[...sourceSet].sort()};
  }
  async function openReport(target,label,dossier=false){
   let pop;
   try{
+   reportMessage("",target);
+   const cellCount=[...target.querySelectorAll("table")].filter(visible).reduce((sum,t)=>sum+[...t.rows].filter(visible).reduce((n,r)=>n+r.cells.length,0),0);
+   if(cellCount>60000){reportMessage("Este recorte contém "+cellCount.toLocaleString("pt-BR")+" células, acima do limite de 60 mil por relatório. Selecione um mês ou restrinja a pesquisa e tente novamente. Para consultar o ano inteiro, utilize a exportação CSV da aba, quando disponível.",target);return}
    const p=snapshot(target,label,dossier);
    const json=serialize(p),bytes=new TextEncoder().encode(json);
    if(bytes.length>12000000)throw Error("Relatório acima de 12 MB; reduza o recorte.");
-   pop=window.open("","_blank");if(!pop){alert("Permita abrir uma nova aba para gerar o relatório.");return}
+   pop=window.open("","_blank");if(!pop){reportMessage("O navegador bloqueou a nova aba. Permita pop-ups deste portal e tente novamente.",target);return}
    pop.opener=null;
    const doc=pop.document;doc.title="Relatório documental — "+p.municipality;doc.documentElement.lang="pt-BR";
    doc.head.replaceChildren();doc.body.replaceChildren();
@@ -1110,8 +1115,8 @@ initMunicipalityUI();
    add(doc,body,"h2","Integridade do anexo");const digest=add(doc,body,"code","Calculando SHA-256…");
    try{const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");digest.textContent="SHA-256 (JSON): "+hash}
    catch(e){digest.textContent="SHA-256 indisponível neste navegador. Não foi possível verificar a integridade do anexo."}
-   print.disabled=false;save.disabled=false;
-  }catch(e){if(pop&&!pop.closed){pop.document.body.textContent="Não foi possível gerar o relatório: "+e.message}else alert("Não foi possível gerar o relatório: "+e.message)}
+   print.disabled=false;save.disabled=false;reportMessage("Relatório gerado em uma nova aba.",target);
+  }catch(e){const msg="Não foi possível gerar o relatório: "+e.message;reportMessage(msg,target);if(pop&&!pop.closed)pop.document.body.textContent=msg}
  }
  launch.onclick=()=>{const target=document.getElementById(sectionByTab[tab]);if(!target||target.hidden){alert("Abra uma seção do painel antes de gerar o relatório.");return}openReport(target,document.querySelector("nav button.active")?.textContent||tab)};
  const original=showPaymentDetails;

@@ -40,3 +40,6 @@ O campo TCESP `id_fornecedor` pode conter `CNPJ - PESSOA JURÍDICA -` antes do n
 
 ## Busca empresarial por nome (1.5.2)
 O cadastro é gerado a partir dos arquivos mensais publicados, com validação de hash, competência e totais. Inclui apenas CNPJs numéricos válidos e nomes empresariais registrados pelo TCESP. A busca normaliza acentos e pontuação, mantém cada estabelecimento separado e exige seleção explícita. O cadastro cobre somente as competências indicadas em `coverage`; ausência de resultado não indica ausência de relações comerciais. A consulta por CNPJ continua independente do cadastro de nomes.
+
+## Relatórios volumosos (1.5.3)
+O limite de 60 mil células e 12 MB de JSON permanece para preservar a estabilidade do navegador. A interface indica a necessidade de restringir a consulta; não há truncamento silencioso. A auditoria verifica o limite quando aplicável e gera relatório de um mês, baixa o anexo JSON e confere o SHA-256 calculado independentemente. A impressão física não integra o teste.

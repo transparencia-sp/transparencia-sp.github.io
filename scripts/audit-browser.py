@@ -117,15 +117,38 @@ def check_page(page, viewport, mobile):
         record("sondagem de fontes externas",live_sources)
     if not mobile:
         def report():
+            import hashlib
             choose("despesas")
-            with page.expect_popup(timeout=20000) as pop:
-                page.locator("#reportBtn").click()
+            page.locator("#ano").select_option("2026")
+            page.locator("#mes").select_option("0")
+            page.locator("#q").fill("")
+            page.locator("#orgao").select_option("Todos")
+            cells=page.locator("#tableSec th,#tableSec td").count()
+            if cells>60000:
+                page.locator("#quickReport").click()
+                page.locator("#reportStatus").wait_for(state="visible",timeout=10000)
+                assert "limite de 60 mil" in page.locator("#reportStatus").inner_text()
+            page.locator("#mes").select_option("1")
+            assert 0<page.locator("#tableSec tbody tr").count()
+            with page.expect_popup(timeout=30000) as pop:
+                page.locator("#quickReport").click()
             doc=pop.value
             doc.wait_for_load_state("domcontentloaded")
-            doc.get_by_role("heading",name="Transparência SP | Relatório documental").wait_for(timeout=20000)
-            doc.get_by_text("SHA-256 (JSON):",exact=False).wait_for(timeout=20000)
+            doc.get_by_role("heading",name="Transparência SP | Relatório documental").wait_for(timeout=30000)
+            digest=doc.get_by_text("SHA-256 (JSON):",exact=False)
+            digest.wait_for(timeout=30000)
+            expected=digest.inner_text().split(": ",1)[1]
+            assert re.fullmatch(r"[a-f0-9]{64}",expected)
+            with doc.expect_download(timeout=30000) as downloaded:
+                doc.get_by_role("button",name="Baixar anexo JSON").click()
+            raw=Path(downloaded.value.path()).read_bytes()
+            assert hashlib.sha256(raw).hexdigest()==expected
+            data=json.loads(raw)
+            assert data["municipality"]=="Mendonça" and data["tables"]
+            assert "Janeiro" in data["globalFilters"]["mes"]
             doc.close()
-            return "Relatório aberto e hash do JSON gerado; PDF físico não comparado."
+            page.locator("#mes").select_option("0")
+            return "Limite verificado quando aplicável; relatório de janeiro, anexo JSON e SHA-256 conferidos."
         record("relatório documental",report)
         def dossier():
             choose("gastos")
