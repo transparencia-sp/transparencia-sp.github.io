@@ -1,0 +1,23 @@
+# Transparência SP — nota metodológica geral
+
+Versão 1.3.1. Projeto independente de consulta a dados públicos. O portal não é órgão de controle, não certifica regularidade e não substitui documentos originais.
+
+## Fontes e recortes
+- TCESP: receitas e despesas por competência, exercício e órgão. Empenho, reforço, anulação, liquidação e pagamento são eventos distintos. Não somar fases como despesa total. Meses com registros não provam completude. Bases publicadas são verificadas por hash; importações locais podem alterar a visão.
+- IBGE: IPCA mensal, tabela 1737, número-índice; estimativas 6579; Censo 2022, tabela 4714. Valores reais corrigidos por competência, sem interpolação de população ausente. Comparador anual original é aproximado e separado.
+- TSE: despesas contratadas de candidatos em 2024, agregadas por município e natureza. Não abrangem necessariamente contas partidárias, despesas omitidas ou custo econômico da campanha. Não deduzir irregularidade da soma.
+- BrasilAPI: consulta cadastral complementar por CNPJ numérico, sob demanda. Confirmar na Receita Federal. Cadastro atual não é histórico; capital social não equivale a patrimônio ou capacidade financeira.
+- PNCP: editais por município/modalidade; contratos por CNPJ do órgão. Valores estimados, homologados, contratados e pagos não são equivalentes. Documentos originais devem ser cotejados. Nenhum vínculo automático com empenhos do TCESP.
+- CGU: execução federal por local de destinação; isso não equivale necessariamente ao recebimento pela prefeitura. Restos a pagar pagos em campo separado. Beneficiários e planos de trabalho exigem consulta documental específica.
+- Preços: amostra manual de resultados homologados com descrição e unidade compatíveis; estatística descritiva, não estimativa de sobrepreço.
+- Perguntas: interpretação por regras locais, sem modelo generativo; cobertura dos exercícios carregados. Aproximações por nome de credor não comprovam objeto comprado.
+- Relatórios: reprodução textual/tabular do recorte exibido; JSON e SHA-256 identificam o anexo, não certificam o PDF ou a fonte. Dados e controles podem não corresponder à última consulta externa; cotejar a resposta original.
+
+## Operação
+Atualizações diárias TCESP e rotinas complementares condicionadas à disponibilidade de fonte. Publicação automática de alterações de código separada das cargas. Erros não justificam preencher lacunas com zero. A página Situação das bases verifica disponibilidade e estrutura básica, não valida os documentos de origem.
+
+## Privacidade e limitações
+Consultas externas são iniciadas pelo visitante ou pelas rotinas públicas indicadas; o assistente e os relatórios são locais. Não há chave privada de API no código. CNPJ é enviado à BrasilAPI somente a pedido. O portal não deve ser usado para publicar dados pessoais desnecessários. Nenhuma inferência de fraude ou responsabilidade decorre dos indicadores isoladamente.
+
+## Conferência
+Fontes: https://transparencia.tce.sp.gov.br/ ; https://sidra.ibge.gov.br/ ; https://dadosabertos.tse.jus.br/ ; https://pncp.gov.br/ ; https://portaldatransparencia.gov.br/ ; https://www.gov.br/receitafederal/ . Consulte o histórico de execução do GitHub Actions e preserve os documentos originais.

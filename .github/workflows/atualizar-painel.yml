@@ -35,7 +35,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test scripts/data-core.test.cjs
+      - name: Verificar sintaxe, navegação e integridade
+        run: |
+          node --check app.js
+          node --test scripts/data-core.test.cjs scripts/portal.test.cjs
+          python3 scripts/update-electoral.py --self-test
+          python3 scripts/update-emendas.py --self-test
       - name: Consultar exercício inteiro
         if: github.event_name != 'push'
         env:

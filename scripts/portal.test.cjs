@@ -1,0 +1,13 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
+const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8");
+test("app parses",()=>assert.doesNotThrow(()=>new vm.Script(app)));
+test("unique IDs and registered section targets",()=>{
+ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size);
+ for(const id of ["moduleSelect","qualitySec","batchYears","batchStart","batchEnd","batchStatus","reportBtn","askSec","pricesSec","emendasSec","pncpSec","electoralSec","compareSec"])assert.ok(ids.includes(id),id);
+ for(const tab of ["painel","despesas","receitas","gastos","diarias","auditoria","comparar","eleitoral","pncp","emendas","precos","pergunte","qualidade","entenda"])assert.ok(html.includes('data-tab="'+tab+'"'),tab);
+});
+test("visible header version and cache revision",()=>{
+ const v=app.match(/APP_VERSION="([^"]+)"/)[1];assert.ok(html.includes(v+"</span>"));assert.ok(html.includes("app.js?v=131CENTRAL"));
+});
+test("no obsolete census reference",()=>{assert.ok(app.includes("series(4714,93"));assert.ok(!app.includes("series(4709,93"))});
+test("local reports and guarded CSV exports",()=>{assert.ok(app.includes('qualidade:"qualitySec"'));assert.ok(app.includes('!["despesas","receitas","gastos","diarias"].includes(tab)'))});
