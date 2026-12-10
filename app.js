@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.3.3-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.4.0-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -1233,4 +1233,16 @@ initMunicipalityUI();
   finally{localBusy=false;locks.forEach((e,i)=>e.disabled=before[i])}
  };
  sync();
+})();
+
+/* Visual workspace and context-specific presentation */
+(function(){
+ const nav=document.querySelector("#municipalMain nav");if(!nav)return;
+ const headings={painel:["Finanças municipais","Visão geral","Acompanhe receitas, despesas e indicadores do município."],despesas:["Finanças municipais","Despesas","Explore os lançamentos, empenhos e pagamentos do recorte selecionado."],receitas:["Finanças municipais","Receitas","Consulte as receitas arrecadadas e suas origens."],gastos:["Finanças municipais","Fornecedores e gastos","Abra a ficha de um credor para consultar seu histórico."],diarias:["Finanças municipais","Pagamentos eventuais","Consulte a triagem de lançamentos e seus documentos de origem."],auditoria:["Análise e controle","Sinais de auditoria","Pontos de conferência documental, não conclusões de irregularidade."],comparar:["Análise e controle","Comparação histórica","Compare exercícios, inflação e indicadores por habitante."],precos:["Análise e controle","Observatório de preços","Compare referências documentadas de itens homologados."],pergunte:["Análise e controle","Pergunte ao portal","Faça consultas por linguagem natural aos dados TCESP carregados."],pncp:["Bases complementares","Licitações e contratos","Consulte editais, avisos e contratos na fonte oficial."],emendas:["Bases complementares","Emendas parlamentares","Consulte a execução federal por local de destinação."],eleitoral:["Bases complementares","Contas eleitorais","Acesse informações declaradas à Justiça Eleitoral."],qualidade:["Informação e dados","Situação das bases","Verifique a cobertura e a disponibilidade das fontes."],entenda:["Informação e dados","Entenda os dados","Conheça a metodologia e os limites de interpretação."]};
+ const own=new Set(["precos","pncp","emendas","eleitoral","pergunte","qualidade","entenda"]);
+ const title=document.getElementById("workspaceTitle"),group=document.getElementById("sectionCategory"),description=document.getElementById("workspaceDescription"),summary=document.getElementById("financialSummary"),context=document.getElementById("externalContext");
+ const update=()=>{const info=headings[tab]||headings.painel;group.textContent=info[0];title.textContent=info[1];description.textContent=info[2];summary.hidden=own.has(tab);context.hidden=!own.has(tab);for(const card of document.querySelectorAll("#cards .metric")){const l=card.querySelector("small")?.textContent;card.classList.toggle("metric-primary",["Receita","Pago","Empenho líquido"].includes(l))}};
+ const old=render;render=function(){old.apply(this,arguments);update()};
+ document.getElementById("quickReport").onclick=()=>document.getElementById("reportBtn").click();
+ update();
 })();

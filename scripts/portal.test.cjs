@@ -7,7 +7,7 @@ test("unique IDs and registered section targets",()=>{
  for(const tab of ["painel","despesas","receitas","gastos","diarias","auditoria","comparar","eleitoral","pncp","emendas","precos","pergunte","qualidade","entenda"])assert.ok(html.includes('data-tab="'+tab+'"'),tab);
 });
 test("visible header version and cache revision",()=>{
- const v=app.match(/APP_VERSION="([^"]+)"/)[1];assert.ok(html.includes(v+"</span>"));assert.ok(html.includes("app.js?v=133CENTRAL"));
+ const v=app.match(/APP_VERSION="([^"]+)"/)[1];assert.ok(html.includes(v+"</span>"));assert.ok(html.includes("app.js?v=140CENTRAL"));
 });
 test("no obsolete census reference",()=>{assert.ok(app.includes("series(4714,93"));assert.ok(!app.includes("series(4709,93"))});
 test("local reports and guarded CSV exports",()=>{assert.ok(app.includes('qualidade:"qualitySec"'));assert.ok(app.includes('!["despesas","receitas","gastos","diarias"].includes(tab)'))});
@@ -15,3 +15,5 @@ test("local reports and guarded CSV exports",()=>{assert.ok(app.includes('qualid
 test("mobile navigation invokes module click handlers",()=>{assert.ok(app.includes('if(selected)selected.click()'))});
 
 test("TSE accepts actual year field and legacy alias",()=>assert.ok(app.includes('["AA_ELEICAO","ANO_ELEICAO"].filter')));
+
+test("visual workspace preserves essential elements",()=>{for(const id of ["workspaceTitle","sectionCategory","quickReport","financialSummary","citySearch","municipalLinks"])assert.ok(html.includes('id="'+id+'"'),id);assert.ok(html.includes("style.css?v=140CENTRAL"));assert.ok(html.includes('class="portal-layout"'));});
