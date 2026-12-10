@@ -18,7 +18,7 @@ OUT = ROOT / "updates" / "eleitoral-2024.json"
 URL = "https://cdn.tse.jus.br/estatistica/sead/odsele/prestacao_contas/prestacao_de_contas_eleitorais_candidatos_2024.zip"
 DATASET = "https://dadosabertos.tse.jus.br/dataset/prestacao-de-contas-eleitorais-2024"
 MEMBER = "despesas_contratadas_candidatos_2024_SP.csv"
-FIELDS = {"SG_UF","NM_UE","ANO_ELEICAO","DS_ORIGEM_DESPESA","VR_DESPESA_CONTRATADA"}
+FIELDS = {"SG_UF","NM_UE","DS_ORIGEM_DESPESA","VR_DESPESA_CONTRATADA"}
 
 def norm(s):
     return "".join(c for c in unicodedata.normalize("NFD", s.strip().upper()) if not unicodedata.combining(c))
@@ -33,8 +33,16 @@ def cents(s):
 
 def aggregate(stream, cities):
     reader = csv.DictReader(stream, delimiter=";", strict=True)
-    if not reader.fieldnames or not FIELDS.issubset(reader.fieldnames):
-        raise ValueError("Unexpected TSE schema")
+    if not reader.fieldnames:
+        raise ValueError("Empty TSE CSV")
+    reader.fieldnames = [x.lstrip("\ufeff").strip().upper() for x in reader.fieldnames]
+    header = reader.fieldnames
+    year_fields = [x for x in ("AA_ELEICAO","ANO_ELEICAO") if x in header]
+    missing = FIELDS.difference(header)
+    if missing or len(year_fields)!=1 or len(header)!=len(set(header)):
+        raise ValueError(f"Unexpected TSE schema: missing={sorted(missing)}, year={year_fields}, header={header!r}")
+    year_field = year_fields[0]
+    print("TSE validated column names:", header, flush=True)
     lookup = {norm(c["nome"]): c["id"] for c in cities}
     if len(lookup) != len(cities):
         raise ValueError("Ambiguous city configuration")
@@ -45,7 +53,7 @@ def aggregate(stream, cities):
         city = lookup.get(norm(row["NM_UE"]))
         if row["SG_UF"].strip() != "SP" or city is None:
             continue
-        if row["ANO_ELEICAO"].strip() != "2024":
+        if row[year_field].strip() != "2024":
             raise ValueError("Unexpected election year")
         v = cents(row["VR_DESPESA_CONTRATADA"])
         label = row["DS_ORIGEM_DESPESA"].strip() or "Sem classificação"
@@ -66,9 +74,10 @@ def aggregate(stream, cities):
     return result
 
 def self_test():
-    fixture = 'SG_UF;NM_UE;ANO_ELEICAO;DS_ORIGEM_DESPESA;VR_DESPESA_CONTRATADA\nSP;MENDONÇA;2024;"Material; gráfico";10,25\nSP;MENDONCA;2024;"Material; gráfico";-0,25\nSP;OUTRO;2024;Outro;999,99\n'
+    fixture = 'SG_UF;NM_UE;AA_ELEICAO;DS_ORIGEM_DESPESA;VR_DESPESA_CONTRATADA\nSP;MENDONÇA;2024;"Material; gráfico";10,25\nSP;MENDONCA;2024;"Material; gráfico";-0,25\nSP;OUTRO;2024;Outro;999,99\n'
     city = [{"id":"mendonca","nome":"Mendonça"}]
     r = aggregate(io.StringIO(fixture), city)["mendonca"]
+    assert aggregate(io.StringIO(fixture.replace("AA_ELEICAO","ANO_ELEICAO")),city)["mendonca"] == r
     assert r["count"] == 2 and r["cents"] == 1000 and len(r["categories"]) == 1
     for bad in [fixture.replace("10,25","invalid"), fixture.replace("2024","2020"), "wrong;header\n", fixture.replace("MENDONÇA","OUTRO").replace("MENDONCA","OUTRO")]:
         try:

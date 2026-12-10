@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.3.2-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.3.3-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -721,7 +721,8 @@ initMunicipalityUI();
  const norm=x=>String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toUpperCase();
  const it=rows[Symbol.iterator](),first=it.next();if(first.done)throw Error("Arquivo vazio.");
  const h=first.value.map(x=>x.replace(/^\uFEFF/,"").trim().toUpperCase());
- const names=["SG_UF","NM_UE","VR_DESPESA_CONTRATADA","DS_ORIGEM_DESPESA","ANO_ELEICAO"];
+ const years=["AA_ELEICAO","ANO_ELEICAO"].filter(x=>h.includes(x));if(years.length!==1)throw Error("Coluna de ano ausente ou ambígua.");
+ const names=["SG_UF","NM_UE","VR_DESPESA_CONTRATADA","DS_ORIGEM_DESPESA",years[0]];
  const idx=names.map(x=>h.indexOf(x));if(idx.some(x=>x<0))throw Error("Colunas exigidas ausentes: "+names.filter((_,i)=>idx[i]<0).join(", "));
  const [uf,mun,val,cat,year]=idx;let count=0,total=0;const groups=new Map();
  for(const row of { [Symbol.iterator]:()=>it }){if(row.length!==h.length)throw Error("Registro com número de campos divergente.");if(norm(row[uf])!=="SP"||norm(row[mun])!==norm(city))continue;

@@ -50,13 +50,27 @@ jobs:
           UPDATE_YEAR: ${{ inputs.ano }}
         run: node scripts/update.cjs
       - name: Atualizar resumo eleitoral TSE (mensal, quando necessário)
+        id: tse
         continue-on-error: true
         timeout-minutes: 25
         run: python3 scripts/update-electoral.py
       - name: Atualizar emendas CGU (semanal, quando necessário)
+        id: cgu
         continue-on-error: true
         timeout-minutes: 12
         run: python3 scripts/update-emendas.py
+      - name: Registrar situação real das extrações
+        if: always()
+        env:
+          TSE_OUTCOME: ${{ steps.tse.outcome }}
+          CGU_OUTCOME: ${{ steps.cgu.outcome }}
+        run: |
+          echo "### Extrações complementares" >> "$GITHUB_STEP_SUMMARY"
+          echo "- TSE: $TSE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CGU: $CGU_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$TSE_OUTCOME" = failure ] || [ "$CGU_OUTCOME" = failure ]; then
+            echo "::warning::Uma extração complementar falhou; bases anteriores preservadas."
+          fi
       - name: Preparar publicação (limite de 1 GB)
         run: |
           mkdir -p /tmp/painel-publico
@@ -90,7 +104,7 @@ jobs:
         uses: actions/deploy-pages@v4
   auditar:
     needs: publicar
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     permissions:
       contents: read
@@ -98,10 +112,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Instalar navegador de testes
         run: |
-          python3 -m pip install playwright==1.56.0
-          python3 -m playwright install --with-deps chromium
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
       - name: Auditoria de navegação em Mendonça
         run: python3 scripts/audit-browser.py
       - uses: actions/upload-artifact@v4

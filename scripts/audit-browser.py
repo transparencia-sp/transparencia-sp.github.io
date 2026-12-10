@@ -49,7 +49,8 @@ def check_page(page, viewport, mobile):
     record(("mobile" if mobile else "desktop")+" consulta por linguagem natural",ask)
     def quality():
         choose("qualidade")
-        page.locator("#qualitySec [data-quality-check]").click(timeout=30000)
+        button=page.locator("#qualitySec [data-quality-check]")
+        if button.is_enabled(): button.click(timeout=30000)
         page.wait_for_function("document.querySelector('[data-quality-out]').children.length===3",timeout=45000)
         return page.locator("[data-quality-out]").inner_text()
     record(("mobile" if mobile else "desktop")+" diagnóstico das fontes",quality)

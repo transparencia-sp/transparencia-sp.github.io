@@ -10,6 +10,10 @@ MEMBER = "EmendasParlamentares.csv"
 def norm(s):
     return "".join(c for c in unicodedata.normalize("NFD", s.strip().lower()) if not unicodedata.combining(c))
 
+def header_key(s):
+    s = norm(s.lstrip("\ufeff")).replace("_"," ")
+    return " ".join(x for x in re.findall(r"[a-z0-9]+",s) if x not in {"da","do","das","dos","de"})
+
 def cents(s):
     s = s.strip()
     if not re.fullmatch(r"-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?", s):
@@ -23,10 +27,29 @@ FIELDS = ["codigo da emenda","ano da emenda","tipo da emenda","nome do autor da 
 def aggregate(stream, cities):
     reader = csv.reader(stream, delimiter=";", strict=True)
     header = next(reader, [])
-    h = [norm(x.lstrip("\ufeff")) for x in header]
-    if len(h) != len(set(h)) or not set(FIELDS).issubset(h):
-        raise ValueError("Unexpected CGU schema")
-    idx = [h.index(x) for x in FIELDS]
+    h = [header_key(x) for x in header]
+    aliases = {
+        "codigo da emenda": ["codigo emenda"],
+        "ano da emenda": ["ano emenda"],
+        "tipo da emenda": ["tipo emenda"],
+        "nome do autor da emenda": ["nome autor emenda","autor emenda","nome autor"],
+        "municipio": ["municipio","municipio gasto","municipio destinacao","nome municipio","nome municipio gasto"],
+        "uf": ["uf","uf gasto","uf destinacao","nome uf"],
+        "nome acao": ["nome acao","nome acao orcamentaria","acao orcamentaria"],
+        "valor empenhado": ["valor empenhado"],
+        "valor liquidado": ["valor liquidado"],
+        "valor pago": ["valor pago"],
+        "valor restos a pagar pagos": ["valor restos a pagar pagos","valor restos a pagar pago","valor rp pagos"]
+    }
+    idx = []
+    for field in FIELDS:
+        candidates = [i for i,key in enumerate(h) if key in aliases[field]]
+        if len(candidates)!=1:
+            raise ValueError(f"Unexpected CGU schema: field={field!r}, matches={candidates}, header={header!r}")
+        idx.append(candidates[0])
+    if len(set(idx))!=len(idx):
+        raise ValueError("Ambiguous CGU mapping")
+    print("CGU validated column names:",header,flush=True)
     lookup = {norm(c["nome"]):c["id"] for c in cities}
     result = {c["id"]: {} for c in cities}
     matched = 0
@@ -50,6 +73,8 @@ def test():
     h = ";".join(FIELDS)
     s = h+'\n202612340001;2026;Individual;Autor Teste;Mendonça;São Paulo;Saúde;1.000,00;900,00;800,00;100,00\n202612340001;2026;Individual;Autor Teste;MENDONCA;SP;Saúde;0,00;0,00;-10,00;0,00\n202612340001;2026;Individual;Autor Teste;Mendonça;MG;Saúde;999,00;0,00;0,00;0,00\n'
     r = aggregate(io.StringIO(s),[{"id":"mendonca","nome":"Mendonça"}])["mendonca"]
+    alternate = s.replace("codigo da emenda","Código Emenda").replace("municipio;uf","Município do Gasto;UF do Gasto").replace("nome do autor da emenda","Nome Autor Emenda")
+    assert aggregate(io.StringIO(alternate),[{"id":"mendonca","nome":"Mendonça"}])["mendonca"] == r
     assert len(r)==1 and r[0]["paid"]==79000 and r[0]["rp"]==10000 and r[0]["count"]==2
     for x in ["1.2,3","", "1,999"]:
         try: cents(x)
