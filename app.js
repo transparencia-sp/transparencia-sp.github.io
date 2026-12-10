@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.2-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.3-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -733,3 +733,33 @@ initMunicipalityUI();
  }
  return {count,total,groups:[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label,"pt-BR"))};
 });
+
+/* Public TSE municipal summary */
+(function(){
+ const host=document.getElementById("electoralSec"),city=window.TCESP_CITY;if(!host||!city)return;
+ const slot=host.querySelector("[data-official-snapshot]");if(!slot)return;
+ const add=(tag,value,parent=slot)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e};
+ const money=v=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v/100);
+ let busy=false,done=false;
+ async function load(){
+  if(busy||done)return;busy=true;slot.replaceChildren();add("p","Consultando resumo publicado…");
+  try {
+   const response=await fetch("updates/eleitoral-2024.json",{cache:"no-store"});if(!response.ok)throw Error("snapshot");
+   const data=await response.json(),r=data.cities?.[city.id];
+   if(data.schema!==1||data.year!==2024||!r||!Number.isSafeInteger(r.cents)||!Number.isSafeInteger(r.count)||r.count<=0||!Array.isArray(r.categories)||!/^[a-f0-9]{64}$/.test(data.archive_sha256)||!Number.isFinite(Date.parse(data.extracted_at)))throw Error("snapshot");
+   if(r.categories.some(x=>typeof x.label!=="string"||!Number.isSafeInteger(x.cents)||!Number.isSafeInteger(x.count)||x.count<1)||r.categories.reduce((n,x)=>n+x.count,0)!==r.count||r.categories.reduce((n,x)=>n+x.cents,0)!==r.cents)throw Error("snapshot");
+   slot.replaceChildren();add("h3","Despesas contratadas declaradas — 2024");
+   add("p","Soma dos registros: "+money(r.cents)+" · "+r.count.toLocaleString("pt-BR")+" registros.");
+   const wrap=add("div","");wrap.style.overflowX="auto";const table=add("table","",wrap),thead=add("thead","",table),header=add("tr","",thead);
+   for(const label of ["Natureza declarada","Registros","Valor nominal"])add("th",label,header);
+   const body=add("tbody","",table);
+   for(const g of [...r.categories].sort((a,b)=>a.label.localeCompare(b.label,"pt-BR"))){const tr=add("tr","",body);add("td",g.label,tr);add("td",g.count.toLocaleString("pt-BR"),tr);add("td",money(g.cents),tr)}
+   add("p","Extração: "+new Date(data.extracted_at).toLocaleString("pt-BR")+" · Fonte: TSE/SPCE.");
+   const small=add("small","SHA-256 do ZIP original: "+data.archive_sha256);small.style.overflowWrap="anywhere";
+   add("p","Valores nominais somados do CSV estadual de candidatos. Não incluem contas partidárias nem despesas omitidas ou dispensadas de declaração. Transferências entre candidaturas podem gerar sobreposição econômica. Não é uma auditoria nem estimativa do custo total.");done=true;
+  }catch(e){slot.replaceChildren();add("p","Resumo automático ainda indisponível. Nenhum valor zero foi inferido. Consulte o TSE ou utilize a importação local abaixo.");const b=add("button","Tentar novamente");b.type="button";b.onclick=load}
+  finally{busy=false}
+ }
+ document.querySelector('nav button[data-tab="eleitoral"]')?.addEventListener("click",load);
+ if(location.hash==="#eleitoral")load();
+})();

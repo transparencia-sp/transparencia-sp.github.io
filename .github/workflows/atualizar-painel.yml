@@ -30,6 +30,10 @@ jobs:
         env:
           UPDATE_YEAR: ${{ inputs.ano }}
         run: node scripts/update.cjs
+      - name: Atualizar resumo eleitoral TSE (mensal, quando necessário)
+        continue-on-error: true
+        timeout-minutes: 25
+        run: python3 scripts/update-electoral.py
       - name: Preparar publicação (limite de 1 GB)
         run: |
           mkdir -p /tmp/painel-publico
