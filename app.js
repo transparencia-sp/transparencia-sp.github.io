@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.8-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.2.9-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -1031,4 +1031,90 @@ initMunicipalityUI();
  if(typeof v!=="number"||!Number.isFinite(v)||v<=0||typeof q!=="number"||!Number.isFinite(q)||q<=0)throw Error("Preço ou quantidade homologada indisponível.");
  if(typeof item.descricao!=="string"||!item.descricao.trim()||typeof item.unidadeMedida!=="string"||!item.unidadeMedida.trim())throw Error("Descrição ou unidade não informada.");
  return {...ref,desc:item.descricao.trim(),unit:item.unidadeMedida.trim(),price:v,qty:q,date:typeof result.dataResultado==="string"?result.dataResultado.slice(0,10):"Não informada",estimated:typeof item.valorUnitarioEstimado==="number"&&item.valorUnitarioEstimado>0?item.valorUnitarioEstimado:null};
+});
+
+/* Local printable documentary reports with JSON annex */
+(function(clean,sourceUrl,serialize){
+ const root=document.getElementById("municipalMain"),launch=document.getElementById("reportBtn");if(!root||!launch)return;
+ const sectionByTab={painel:"painel",despesas:"tableSec",receitas:"tableSec",gastos:"tableSec",diarias:"travelSec",auditoria:"auditSec",comparar:"compareSec",eleitoral:"electoralSec",pncp:"pncpSec",emendas:"emendasSec",precos:"pricesSec",entenda:"entendaSec"};
+ const generalSources={painel:["https://transparencia.tce.sp.gov.br/"],despesas:["https://transparencia.tce.sp.gov.br/"],receitas:["https://transparencia.tce.sp.gov.br/"],gastos:["https://transparencia.tce.sp.gov.br/"],diarias:["https://transparencia.tce.sp.gov.br/"],auditoria:["https://transparencia.tce.sp.gov.br/"],comparar:["https://transparencia.tce.sp.gov.br/","https://sidra.ibge.gov.br/tabela/1737","https://sidra.ibge.gov.br/tabela/6579"],eleitoral:["https://dadosabertos.tse.jus.br/dataset/prestacao-de-contas-eleitorais-2024"],pncp:["https://pncp.gov.br/app/editais","https://pncp.gov.br/app/contratos"],emendas:["https://portaldatransparencia.gov.br/emendas/consulta"],precos:["https://pncp.gov.br/app/editais"],entenda:["https://transparencia.tce.sp.gov.br/"]};
+ const visible=e=>!e.closest("[hidden]")&&getComputedStyle(e).display!=="none"&&getComputedStyle(e).visibility!=="hidden";
+ const add=(doc,parent,tag,text)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=String(text);parent.append(e);return e};
+ const button=(doc,parent,label,handler)=>{const b=add(doc,parent,"button",label);b.type="button";b.onclick=handler;return b};
+ function snapshot(target,label,dossier=false){
+  const sourceSet=new Set((dossier?["https://transparencia.tce.sp.gov.br/"]:generalSources[tab]||[]).filter(Boolean));
+  const links=[...target.querySelectorAll("a[href]")].filter(visible);for(const a of links){const url=sourceUrl(a.href);if(url)sourceSet.add(url)}
+  const controls=[...target.querySelectorAll("input:not([type=file]),select,textarea")].filter(visible).map(x=>({label:clean(x.closest("label")?.textContent||x.getAttribute("aria-label")||x.name||x.id||"Controle"),value:x.type==="checkbox"?String(x.checked):x.tagName==="SELECT"?clean(x.selectedOptions[0]?.textContent||""):clean(x.value)}));
+  const tables=[];let cells=0;
+  for(const t of [...target.querySelectorAll("table")].filter(visible)){
+   const rows=[...t.rows].filter(visible).map(r=>({header:!!r.closest("thead")||[...r.cells].every(c=>c.tagName==="TH"),cells:[...r.cells].map(c=>({text:clean(c.innerText),span:c.colSpan||1}))}));
+   cells+=rows.reduce((n,r)=>n+r.cells.length,0);
+   if(cells>60000)throw Error("A consulta excede 60 mil células; aplique um filtro menor antes de gerar o relatório.");
+   const block=t.closest("section,.card");
+   tables.push({caption:clean(t.caption?.innerText||block?.querySelector("h2,h3,h4")?.innerText||"Tabela "+(tables.length+1)),rows});
+  }
+  // Capture narrative text in document order without duplicating table data or hidden controls.
+  const lines=[];
+  const tags=new Set(["H1","H2","H3","H4","H5","P","SMALL","DT","DD","LI"]);
+  const skip="table,form,button,select,input,textarea,canvas,svg,[hidden]";
+  const walk=e=>{
+   if(!visible(e)||e.matches(skip))return;
+   if(tags.has(e.tagName)&&!e.querySelector("table,form,button,select,input,textarea,canvas,svg,[hidden]")){const t=clean(e.innerText);if(t)lines.push(t);return}
+   if(!e.children.length){const t=clean(e.innerText);if(t)lines.push(t);return}
+   for(const c of e.children)walk(c);
+  };
+  walk(target);
+  const selectLabel=id=>{const e=document.getElementById(id);return clean(e?.selectedOptions?.[0]?.textContent||e?.value||"Não informado")};
+  const q=document.getElementById("q");
+  const globalFilters={exercicio:selectLabel("ano"),mes:selectLabel("mes"),orgao:selectLabel("orgao"),pesquisa:clean(q?.value||"")||"Sem texto"};
+  const notes=["Reprodução local do conteúdo textual e tabular presente na seção consultada; gráficos, elementos ocultos e outras páginas de resultados não são incluídos.","Os controles registram o estado atual da interface e podem não corresponder à última consulta externa executada; cotejar com os parâmetros e fontes exibidos nos resultados.","Valores e registros refletem a base disponível neste aparelho no momento da geração, inclusive eventuais importações locais. Ausência de registro não comprova inexistência do fato.","O relatório não é certidão oficial, auditoria, assinatura digital ou prova de autenticidade dos dados de origem.","O SHA-256 refere-se aos bytes UTF-8 do anexo JSON gerado conjuntamente, não aos bytes do PDF nem à integralidade da base oficial."];
+  if(["pncp","precos","emendas","eleitoral"].includes(tab)&&!dossier)notes.push("Os filtros globais do TCESP são registrados apenas como contexto; a consulta desta aba possui parâmetros próprios.");
+  return {schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,scope:label,portal:"https://transparencia-sp.github.io/",globalFilters,controls,notes,lines,tables,sources:[...sourceSet].sort()};
+ }
+ async function openReport(target,label,dossier=false){
+  let pop;
+  try{
+   const p=snapshot(target,label,dossier);
+   const json=serialize(p),bytes=new TextEncoder().encode(json);
+   if(bytes.length>12000000)throw Error("Relatório acima de 12 MB; reduza o recorte.");
+   pop=window.open("","_blank");if(!pop){alert("Permita abrir uma nova aba para gerar o relatório.");return}
+   pop.opener=null;
+   const doc=pop.document;doc.title="Relatório documental — "+p.municipality;doc.documentElement.lang="pt-BR";
+   doc.head.replaceChildren();doc.body.replaceChildren();
+   const meta=add(doc,doc.head,"meta");meta.setAttribute("charset","utf-8");
+   const vp=add(doc,doc.head,"meta");vp.name="viewport";vp.content="width=device-width, initial-scale=1";
+   add(doc,doc.head,"title",doc.title);
+   const css=add(doc,doc.head,"style");css.textContent="@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:13px/1.45 system-ui,sans-serif;color:#182433;background:white;max-width:1120px;margin:24px auto;padding:0 16px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;border-bottom:1px solid #a9b3bf;padding-bottom:4px;margin-top:20px}h3{font-size:14px}p,li{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:10px;margin:10px 0 18px;table-layout:auto}th,td{border:1px solid #aab3bc;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#eef1f4}thead{display:table-header-group}tr{break-inside:avoid}a{color:#164b78;overflow-wrap:anywhere}button{font:inherit;padding:8px 12px;margin:0 8px 8px 0}code{overflow-wrap:anywhere;font-size:11px}.toolbar{border-bottom:1px solid #c5cbd2;margin-bottom:15px;padding-bottom:8px}@media print{body{margin:0;padding:0;max-width:none}.toolbar{display:none}a{color:#182433;text-decoration:none}h2,h3{break-after:avoid}}";
+   const body=doc.body,toolbar=add(doc,body,"div");toolbar.className="toolbar";
+   const print=button(doc,toolbar,"Imprimir / salvar PDF",()=>pop.print());print.disabled=true;
+   const save=button(doc,toolbar,"Baixar anexo JSON",()=>{const url=URL.createObjectURL(new Blob([json],{type:"application/json;charset=utf-8"}));const a=doc.createElement("a");a.href=url;a.download=`transparencia-${CITY.id}-${p.generatedAt.slice(0,10)}.json`;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+   save.disabled=true;
+   add(doc,body,"h1","Transparência SP | Relatório documental");
+   add(doc,body,"p",p.municipality+" — "+p.scope+" · versão "+p.portalVersion);
+   add(doc,body,"p","Gerado em: "+new Date(p.generatedAt).toLocaleString("pt-BR")+" | UTC: "+p.generatedAt);
+   add(doc,body,"h2","Parâmetros e escopo");
+   for(const [k,v] of Object.entries(p.globalFilters))add(doc,body,"p",k+": "+v);
+   if(p.controls.length){add(doc,body,"h3","Controles exibidos na seção");for(const x of p.controls)add(doc,body,"p",x.label+": "+x.value)}
+   add(doc,body,"h2","Metodologia e limitações");const ul=add(doc,body,"ul");for(const n of p.notes)add(doc,ul,"li",n);
+   add(doc,body,"h2","Conteúdo da consulta");for(const n of p.lines)add(doc,body,"p",n);
+   for(const t of p.tables){add(doc,body,"h3",t.caption);const table=add(doc,body,"table"),thead=add(doc,table,"thead"),tbody=add(doc,table,"tbody");let dataSeen=false;
+    for(const r of t.rows){if(!r.header)dataSeen=true;const tr=add(doc,r.header&&!dataSeen?thead:tbody,"tr");for(const c of r.cells){const cell=add(doc,tr,r.header?"th":"td",c.text);cell.colSpan=Math.max(1,Math.min(100,c.span))}}
+   }
+   add(doc,body,"h2","Fontes e referências");for(const s of p.sources){const li=add(doc,body,"p"),a=add(doc,li,"a",s);a.href=s;a.target="_blank";a.rel="noopener noreferrer"}
+   add(doc,body,"h2","Integridade do anexo");const digest=add(doc,body,"code","Calculando SHA-256…");
+   try{const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");digest.textContent="SHA-256 (JSON): "+hash}
+   catch(e){digest.textContent="SHA-256 indisponível neste navegador. Não foi possível verificar a integridade do anexo."}
+   print.disabled=false;save.disabled=false;
+  }catch(e){if(pop&&!pop.closed){pop.document.body.textContent="Não foi possível gerar o relatório: "+e.message}else alert("Não foi possível gerar o relatório: "+e.message)}
+ }
+ launch.onclick=()=>{const target=document.getElementById(sectionByTab[tab]);if(!target||target.hidden){alert("Abra uma seção do painel antes de gerar o relatório.");return}openReport(target,document.querySelector("nav button.active")?.textContent||tab)};
+ const original=showPaymentDetails;
+ showPaymentDetails=function(key){original.apply(this,arguments);const body=document.querySelector("#paymentDetailBody .payment-detail");if(!body)return;const holder=document.createElement("div");holder.className="report-dossier-tools";body.prepend(holder);button(document,holder,"Gerar relatório da ficha",()=>openReport(body,"Ficha do credor: "+clean(document.querySelector("#paymentDetailTitle")?.textContent),true))};
+})(function(s){return String(s??"").replace(/\r\n?/g,"\n").trim()},function(raw){
+ const s=String(raw??"").trim();
+ if(!/^https:\/\/(?:[a-z0-9-]+\.)*(?:gov\.br|github\.com|github\.io|brasilapi\.com\.br)(?:\/|$)/i.test(s))return null;
+ return s;
+},function(p){
+ if(p.schema!==1||!p.generatedAt||!p.municipality||!Array.isArray(p.tables)||!Array.isArray(p.sources))throw Error("Relatório inválido.");
+ return JSON.stringify(p,null,2)+"\n";
 });
