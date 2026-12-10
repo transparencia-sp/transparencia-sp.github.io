@@ -34,6 +34,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         run: python3 scripts/update-electoral.py
+      - name: Atualizar emendas CGU (semanal, quando necessário)
+        continue-on-error: true
+        timeout-minutes: 12
+        run: python3 scripts/update-emendas.py
       - name: Preparar publicação (limite de 1 GB)
         run: |
           mkdir -p /tmp/painel-publico
