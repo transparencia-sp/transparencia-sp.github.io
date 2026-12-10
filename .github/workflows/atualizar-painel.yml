@@ -1,5 +1,15 @@
 name: Atualizar e publicar painel
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'app.js'
+      - 'index.html'
+      - 'style.css'
+      - 'municipios.js'
+      - 'data-core.js'
+      - 'sw.js'
+      - '.github/workflows/atualizar-painel.yml'
   workflow_dispatch:
     inputs:
       ano:
@@ -27,14 +37,17 @@ jobs:
           node-version: '22'
       - run: node --test scripts/data-core.test.cjs
       - name: Consultar exercício inteiro
+        if: github.event_name != 'push'
         env:
           UPDATE_YEAR: ${{ inputs.ano }}
         run: node scripts/update.cjs
       - name: Atualizar resumo eleitoral TSE (mensal, quando necessário)
+        if: github.event_name != 'push'
         continue-on-error: true
         timeout-minutes: 25
         run: python3 scripts/update-electoral.py
       - name: Atualizar emendas CGU (semanal, quando necessário)
+        if: github.event_name != 'push'
         continue-on-error: true
         timeout-minutes: 12
         run: python3 scripts/update-emendas.py
@@ -45,6 +58,7 @@ jobs:
           cp -r updates /tmp/painel-publico/
           test "$(du -sb /tmp/painel-publico | cut -f1)" -lt 1000000000
       - name: Persistir bases validadas
+        if: github.event_name != 'push'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
