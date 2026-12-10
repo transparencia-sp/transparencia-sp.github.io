@@ -31,7 +31,7 @@ def check_page(page, viewport, mobile):
         return EXPECTED
     record("Mendonça "+("mobile" if mobile else "desktop")+" inicialização",load)
     if results[-1]["status"]!="pass": return
-    sections={"painel":"painel","despesas":"tableSec","receitas":"tableSec","gastos":"tableSec","diarias":"travelSec","auditoria":"auditSec","comparar":"compareSec","eleitoral":"electoralSec","pncp":"pncpSec","emendas":"emendasSec","precos":"pricesSec","pergunte":"askSec","qualidade":"qualitySec","entenda":"entendaSec"}
+    sections={"painel":"painel","despesas":"tableSec","receitas":"tableSec","gastos":"tableSec","diarias":"travelSec","auditoria":"auditSec","comparar":"compareSec","eleitoral":"electoralSec","pncp":"pncpSec","emendas":"emendasSec","precos":"pricesSec","cruzar":"crossSec","pergunte":"askSec","qualidade":"qualitySec","entenda":"entendaSec"}
     def choose(tab):
         if mobile: page.locator("#moduleSelect").select_option(tab)
         else: page.locator('nav button[data-tab="'+tab+'"]').click()
@@ -39,6 +39,30 @@ def check_page(page, viewport, mobile):
         assert page.evaluate("location.hash")=="#"+tab
     for tab in sections:
         record(("mobile" if mobile else "desktop")+" aba "+tab,lambda tab=tab:choose(tab))
+    def cross():
+        choose("cruzar")
+        expected=page.evaluate("""async () => {
+          const get=async city=>(await (await fetch('updates/'+city+'/2026-01.json')).json()).despesas;
+          const [a,b]=await Promise.all([get('mendonca'),get('sao-jose-do-rio-preto')]);
+          const parse=x=>{const m=/^CNPJ - PESSOA JUR.DICA - ([0-9]{14})$/.exec(String(x.fornecedorId));return m&&m[1]};
+          const ids=new Set(a.filter(x=>x.evento==='Valor Pago').map(parse).filter(Boolean));
+          const id=b.filter(x=>x.evento==='Valor Pago').map(parse).find(x=>ids.has(x)&&TCESPData.companyId(x)===x);
+          if(!id)throw Error('No common supplier found in sample');
+          const total=rows=>rows.filter(x=>parse(x)===id&&x.evento==='Valor Pago').reduce((s,x)=>s+Math.round(x.valor*100),0);
+          return {id,values:[total(a),total(b)]};
+        }""")
+        page.locator('#crossSec [name="cnpj"]').fill(expected["id"])
+        page.locator('#crossSec [name="year"]').select_option("2026")
+        page.locator('#crossSec [name="start"]').select_option("1")
+        page.locator('#crossSec [name="end"]').select_option("1")
+        page.locator('#crossSec button[type="submit"]').click()
+        for i,city in enumerate(["mendonca","sao-jose-do-rio-preto"]):
+            row=page.locator('#crossSec tr[data-cross-city="'+city+'"]')
+            row.wait_for(timeout=90000)
+            assert row.get_attribute("data-cross-months")=="1"
+            assert int(row.get_attribute("data-cross-cents"))==expected["values"][i]
+        return "Totais do mesmo CNPJ conferidos em dois arquivos reais (janeiro de 2026)."
+    record(("mobile" if mobile else "desktop")+" cruzamento TCESP real",cross)
     def ask():
         choose("pergunte")
         page.locator('#askSec input[name="question"]').fill("Quanto a Prefeitura gastou em 2026?")

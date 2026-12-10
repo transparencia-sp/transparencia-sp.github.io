@@ -34,3 +34,6 @@ Registros com código fora dos 12 dígitos previstos no dicionário oficial ou d
 
 ## Expansão e cruzamento de fornecedores — 1.5.0
 São José do Rio Preto: competências mensais TCESP a partir de 2024, com histórico progressivo e cobertura explicitada. Cruzamento por CNPJ numérico completo e dígitos verificadores, de 2 a 4 municípios por exercício, sem agrupamento por nome ou CPF. Utiliza os arquivos mensais com hash e, na ausência deles, a API de despesas. Preços unitários exigem itens e resultados homologados do PNCP, com identificação do fornecedor e da unidade compradora; os registros não são automaticamente associados aos pagamentos TCESP. Não se atribuem diferenças de valores à qualidade de gestão nem se conclui sobrepreço a partir de agregados.
+
+## Correção do cruzamento (1.5.1)
+O campo TCESP `id_fornecedor` pode conter `CNPJ - PESSOA JURÍDICA -` antes do número. A normalização reconhece esse prefixo e valida os dígitos verificadores, rejeitando CPF e identificadores ambíguos. A consulta permite competências e órgão; apresenta valores nominais, quantidade de eventos, falhas e totais sobre as competências comuns. Zero observado não é ausência de relação comercial. A auditoria compara os resultados da interface com a soma independente de dois arquivos mensais reais.
