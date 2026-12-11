@@ -76,7 +76,19 @@ def check_page(page, viewport, mobile):
         row=page.locator('#crossSec tr[data-cross-city="mendonca"]')
         row.wait_for(timeout=90000)
         assert int(row.get_attribute("data-cross-cents"))==67630406
-        return "Noromix localizada por nome; CNPJ preenchido e pagamento de fevereiro de 2026 conferido."
+        panel=page.locator('#crossSec [data-cross-emendas]')
+        panel.wait_for(state="visible",timeout=45000)
+        panel.locator("[data-cross-em-out] table").first.wait_for(timeout=45000)
+        panel.locator('[name="emPeriod"]').select_option("all")
+        assert "todos os anos" in panel.locator("[data-cross-em-status]").inner_text()
+        expected=page.evaluate("""async () => {
+          const d=await (await fetch('updates/emendas.json')).json();
+          const sets=['mendonca','sao-jose-do-rio-preto'].map(id=>new Set(d.cities[id].filter(x=>/^emenda individual/i.test(x.kind)&&x.author.trim()).map(x=>x.code.slice(4,8)+'|'+x.author.trim().replace(/\\s+/g,' ').toUpperCase())));
+          return [...sets[0]].filter(k=>sets[1].has(k)).length;
+        }""")
+        assert panel.locator("tr[data-amendment-author]").count()==expected
+        panel.locator('[name="emPeriod"]').select_option("same")
+        return "Noromix localizada por nome; CNPJ, pagamento de fevereiro de 2026 e quadro CGU conferidos."
     record(("mobile" if mobile else "desktop")+" busca por nome Noromix",supplier_name)
     def ask():
         choose("pergunte")

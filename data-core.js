@@ -12,4 +12,26 @@ function companyId(value){let s=String(value??"").trim().normalize("NFD").replac
 function supplierPayments(rows,id,org="Todos"){if(!id||companyId(id)!==id)throw Error("CNPJ inválido");let cents=0,count=0,matches=0,names=new Set();for(const r of rows){const o=String(r.orgao||"").toUpperCase();if(org==="Prefeitura"&&!o.includes("PREFEITURA"))continue;if(companyId(r.fornecedorId)!==id)continue;matches++;if(r.fornecedor)names.add(String(r.fornecedor));if(r.evento!=="Valor Pago")continue;const v=Math.round(r.valor*100);if(!Number.isSafeInteger(v)||!Number.isSafeInteger(cents+v))throw Error("Valor inválido");cents+=v;count++}return {cents,count,matches,names:[...names]}}
 function supplierNameKey(s){return String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim()}
 function supplierSearch(entries,query,limit=20){const q=supplierNameKey(query);if(q.length<3)return [];return entries.filter(e=>e.names.some(n=>supplierNameKey(n).includes(q))).sort((a,b)=>Number(!a.names.some(n=>supplierNameKey(n).startsWith(q)))-Number(!b.names.some(n=>supplierNameKey(n).startsWith(q)))||a.names[0].localeCompare(b.names[0],"pt-BR")||a.id.localeCompare(b.id)).slice(0,limit)}
-return {money,normalize,key,stats,validate,replace,fillMissing,companyId,supplierPayments,supplierNameKey,supplierSearch};});
+function commonAmendmentAuthors(d,ids,year=null,min=2){
+ if(!d||d.schema!==1||!d.cities||!/^[a-f0-9]{64}$/.test(d.archive_sha256)||!Number.isFinite(Date.parse(d.extracted_at)))throw Error("Base CGU inválida");
+ if(!Array.isArray(ids)||ids.length<2||new Set(ids).size!==ids.length||!Number.isInteger(min)||min<2||min>ids.length||year!==null&&!Number.isInteger(year))throw Error("Recorte inválido");
+ const map=new Map(),coverage=[],fields=["emp","liq","paid","rp"];
+ for(const id of ids){
+  const rows=d.cities[id],q=d.excluded_identifiers?.[id];
+  if(!Array.isArray(rows)||!q||!Number.isSafeInteger(q.count)||q.count<0||!fields.every(k=>Number.isSafeInteger(q[k])))throw Error("Base CGU incompleta: "+id);
+  let included=0;
+  for(const x of rows){
+   if(!Number.isInteger(x.year)||!/^\d{12}$/.test(x.code)||x.code.slice(0,4)!==String(x.year)||!["author","kind","action"].every(k=>typeof x[k]==="string")||!fields.every(k=>Number.isSafeInteger(x[k])))throw Error("Registro CGU inválido");
+   if(year!==null&&x.year!==year||!/^emenda individual\b/i.test(x.kind.trim())||!x.author.trim())continue;
+   included++;
+   const authorCode=x.code.slice(4,8),name=x.author.trim().replace(/\s+/g," "),key=authorCode+"|"+name.toUpperCase();
+   if(!map.has(key))map.set(key,{key,authorCode,author:name,byCity:{}});
+   const a=map.get(key),g=a.byCity[id]??={emp:0,liq:0,paid:0,rp:0,codes:new Set(),rows:[]};
+   for(const k of fields){g[k]+=x[k];if(!Number.isSafeInteger(g[k]))throw Error("Total fora do intervalo seguro")}
+   g.codes.add(x.code);g.rows.push(x);
+  }
+  coverage.push({id,included,excluded:q.count,excludedValues:Object.fromEntries(fields.map(k=>[k,q[k]]))});
+ }
+ return {authors:[...map.values()].filter(a=>Object.keys(a.byCity).length>=min).sort((a,b)=>a.author.localeCompare(b.author,"pt-BR")||a.authorCode.localeCompare(b.authorCode)),coverage};
+}
+return {money,normalize,key,stats,validate,replace,fillMissing,companyId,supplierPayments,supplierNameKey,supplierSearch,commonAmendmentAuthors};});

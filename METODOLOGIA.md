@@ -43,3 +43,6 @@ O cadastro é gerado a partir dos arquivos mensais publicados, com validação d
 
 ## Relatórios volumosos (1.5.3)
 O limite de 60 mil células e 12 MB de JSON permanece para preservar a estabilidade do navegador. A interface indica a necessidade de restringir a consulta; não há truncamento silencioso. A auditoria verifica o limite quando aplicável e gera relatório de um mês, baixa o anexo JSON e confere o SHA-256 calculado independentemente. A impressão física não integra o teste.
+
+## Cruzamento documental TCESP/CGU (1.6.0)
+Para os mesmos municípios selecionados, apresenta-se quadro independente de emendas individuais por código SIAFI (dígitos 5–8 do identificador oficial) e nome registrado. O recorte é ano de proposição ou todos os anos; filtros de mês e órgão do TCESP não são aplicáveis. Exibe valores por estágio, códigos e ações, cobertura e registros segregados. Coincidência territorial não estabelece relação entre fornecedor e autor, nem vinculação de receitas/despesas. Não inclui emendas estaduais ou atribui autoria individual a emendas coletivas. Fonte: https://portaldatransparencia.gov.br/dicionario-de-dados/emendas-parlamentares
