@@ -146,64 +146,64 @@
   "checks": {
     "2026-01": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:30:32.368Z",
+      "at": "2026-12-16T03:56:51.215Z",
       "reason": "fetch failed"
     },
     "2026-02": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:30:54.355Z",
+      "at": "2026-12-16T03:57:13.203Z",
       "reason": "fetch failed"
     },
     "2026-03": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:31:16.344Z",
+      "at": "2026-12-16T03:57:35.189Z",
       "reason": "fetch failed"
     },
     "2026-04": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:31:38.331Z",
+      "at": "2026-12-16T03:57:57.176Z",
       "reason": "fetch failed"
     },
     "2026-05": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:32:00.319Z",
+      "at": "2026-12-16T03:58:19.166Z",
       "reason": "fetch failed"
     },
     "2026-06": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:32:22.309Z",
+      "at": "2026-12-16T03:58:41.153Z",
       "reason": "fetch failed"
     },
     "2026-07": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:32:44.298Z",
+      "at": "2026-12-16T03:59:03.141Z",
       "reason": "fetch failed"
     },
     "2026-08": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:33:06.285Z",
+      "at": "2026-12-16T03:59:25.127Z",
       "reason": "fetch failed"
     },
     "2026-09": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:33:28.273Z",
+      "at": "2026-12-16T03:59:47.115Z",
       "reason": "fetch failed"
     },
     "2026-10": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:33:50.260Z",
+      "at": "2026-12-16T04:00:09.101Z",
       "reason": "fetch failed"
     },
     "2026-11": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:34:12.250Z",
+      "at": "2026-12-16T04:00:31.088Z",
       "reason": "fetch failed"
     },
     "2026-12": {
       "status": "indisponivel",
-      "at": "2026-12-15T05:34:34.235Z",
+      "at": "2026-12-16T04:00:53.075Z",
       "reason": "fetch failed"
     }
   },
-  "checkedAt": "2026-12-15T05:34:34.235Z"
+  "checkedAt": "2026-12-16T04:00:53.075Z"
 }
