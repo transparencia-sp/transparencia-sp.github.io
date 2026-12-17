@@ -4,7 +4,7 @@
   "months": {
     "2026-01": {
       "file": "2026-01.json",
-      "sha256": "a20534f23cff62d3943239cd3e2c2677be19cfb6278d7bba017139b82d7e2346",
+      "sha256": "93200da302a5c6b41c5c8836e0a4ebc4d7a9106d4e2f55380b8f540a06e9f707",
       "despesas": {
         "count": 1625,
         "totalCents": 1418754270
@@ -13,12 +13,12 @@
         "count": 73,
         "totalCents": 421842724
       },
-      "publishedAt": "2026-12-16T19:00:10.758Z",
-      "checkedAt": "2026-12-16T19:00:10.758Z"
+      "publishedAt": "2026-12-17T15:12:35.377Z",
+      "checkedAt": "2026-12-17T15:12:35.377Z"
     },
     "2026-02": {
       "file": "2026-02.json",
-      "sha256": "4d7fecb97bdd452b0eec7c8c483ee11d8158382eb7fabc5897793e9299dee89e",
+      "sha256": "2b96a012ed375be69bb747747edbfff0ac3ae33513cbbd63937e088ab6ad1d07",
       "despesas": {
         "count": 1828,
         "totalCents": 1402300400
@@ -27,12 +27,12 @@
         "count": 79,
         "totalCents": 432106575
       },
-      "publishedAt": "2026-12-16T19:00:13.060Z",
-      "checkedAt": "2026-12-16T19:00:13.060Z"
+      "publishedAt": "2026-12-17T15:12:36.388Z",
+      "checkedAt": "2026-12-17T15:12:36.388Z"
     },
     "2026-03": {
       "file": "2026-03.json",
-      "sha256": "4be10c0f89d399f8fefbba6533880e0a06d4b0c90c7a514a3bffac11fe7efa65",
+      "sha256": "bf080c01783efec5fb8408d5fc49a7e7b1ddf08c9a7c200adca163c713ab8e42",
       "despesas": {
         "count": 2405,
         "totalCents": 1428745594
@@ -41,8 +41,8 @@
         "count": 87,
         "totalCents": 475640240
       },
-      "publishedAt": "2026-12-16T19:00:15.748Z",
-      "checkedAt": "2026-12-16T19:00:15.748Z"
+      "publishedAt": "2026-12-17T15:12:37.615Z",
+      "checkedAt": "2026-12-17T15:12:37.615Z"
     },
     "2026-04": {
       "file": "2026-04.json",
@@ -56,11 +56,11 @@
         "totalCents": 399450627
       },
       "publishedAt": "2026-12-16T19:00:19.065Z",
-      "checkedAt": "2026-12-16T19:00:19.065Z"
+      "checkedAt": "2026-12-17T15:12:38.733Z"
     },
     "2026-05": {
       "file": "2026-05.json",
-      "sha256": "e4791737cce1d89bce1eaf0673b61f0de334eb04753099029189e31e3ddbe2e0",
+      "sha256": "0bd4fb03b90f4215a26795a4b8c2b92087985d883496ef14c3b74e3dcdbcc31f",
       "despesas": {
         "count": 2121,
         "totalCents": 1458709583
@@ -69,12 +69,12 @@
         "count": 92,
         "totalCents": 586358489
       },
-      "publishedAt": "2026-12-16T19:00:20.775Z",
-      "checkedAt": "2026-12-16T19:00:20.775Z"
+      "publishedAt": "2026-12-17T15:12:39.843Z",
+      "checkedAt": "2026-12-17T15:12:39.843Z"
     },
     "2026-06": {
       "file": "2026-06.json",
-      "sha256": "8732e137b896ee3ba6634eab9460ee4b4b84b7bf22b9e8dff8d819c360371fdf",
+      "sha256": "f05e115f8dbc3e06b836a062c7cee90ed1da6a44917e49bc88879f70ac0404a4",
       "despesas": {
         "count": 2216,
         "totalCents": 1454477161
@@ -83,12 +83,12 @@
         "count": 89,
         "totalCents": 492984581
       },
-      "publishedAt": "2026-12-16T19:00:22.474Z",
-      "checkedAt": "2026-12-16T19:00:22.474Z"
+      "publishedAt": "2026-12-17T15:12:41.515Z",
+      "checkedAt": "2026-12-17T15:12:41.515Z"
     },
     "2026-07": {
       "file": "2026-07.json",
-      "sha256": "2c2d06865833e01118b36173dff26831306497b5c5a34b90cff161b05ece6eb4",
+      "sha256": "ea80f158b9ce4792208ac7dc20d8a04629ef3359eeab2b367e773c2c47774f07",
       "despesas": {
         "count": 2199,
         "totalCents": 1504289754
@@ -97,12 +97,12 @@
         "count": 90,
         "totalCents": 432512607
       },
-      "publishedAt": "2026-12-16T19:00:24.300Z",
-      "checkedAt": "2026-12-16T19:00:24.300Z"
+      "publishedAt": "2026-12-17T15:12:42.767Z",
+      "checkedAt": "2026-12-17T15:12:42.767Z"
     },
     "2026-08": {
       "file": "2026-08.json",
-      "sha256": "dfc0f045ff2350c0a580389940fed1a41c238329b3b92a8d90d208321a28b7cc",
+      "sha256": "3d1e2902b73b96687a9a373688eea9aab446fc87cb2868ab0974b2f81a0d966b",
       "despesas": {
         "count": 2175,
         "totalCents": 1467053867
@@ -111,12 +111,12 @@
         "count": 88,
         "totalCents": 381105531
       },
-      "publishedAt": "2026-12-16T19:00:26.139Z",
-      "checkedAt": "2026-12-16T19:00:26.139Z"
+      "publishedAt": "2026-12-17T15:12:43.797Z",
+      "checkedAt": "2026-12-17T15:12:43.797Z"
     },
     "2026-09": {
       "file": "2026-09.json",
-      "sha256": "bc825c6f5a765e32ab70bc1fbdeaca88cb7d9b406a5ff413c635c574b458e525",
+      "sha256": "97924b36cf3388a99b1f756d438eacc7254be4afd252adf51b57d248a86688ef",
       "despesas": {
         "count": 2275,
         "totalCents": 1597050915
@@ -125,12 +125,12 @@
         "count": 90,
         "totalCents": 501217861
       },
-      "publishedAt": "2026-12-16T19:00:27.957Z",
-      "checkedAt": "2026-12-16T19:00:27.957Z"
+      "publishedAt": "2026-12-17T15:12:45.256Z",
+      "checkedAt": "2026-12-17T15:12:45.256Z"
     },
     "2026-10": {
       "file": "2026-10.json",
-      "sha256": "70f9ae8ca693b8122cde65d160893322d3bccb2088b5dbabb06d669924cc0464",
+      "sha256": "67bdcc006de2d41524337ee3ac13bc04ae87f5e18441ee21168b85233cd92147",
       "despesas": {
         "count": 2146,
         "totalCents": 1457765470
@@ -139,61 +139,61 @@
         "count": 85,
         "totalCents": 358292760
       },
-      "publishedAt": "2026-12-16T19:00:29.794Z",
-      "checkedAt": "2026-12-16T19:00:29.794Z"
+      "publishedAt": "2026-12-17T15:12:46.623Z",
+      "checkedAt": "2026-12-17T15:12:46.623Z"
     }
   },
   "checks": {
     "2026-01": {
       "status": "ok",
-      "at": "2026-12-16T19:00:10.758Z"
+      "at": "2026-12-17T15:12:35.377Z"
     },
     "2026-02": {
       "status": "ok",
-      "at": "2026-12-16T19:00:13.060Z"
+      "at": "2026-12-17T15:12:36.388Z"
     },
     "2026-03": {
       "status": "ok",
-      "at": "2026-12-16T19:00:15.748Z"
+      "at": "2026-12-17T15:12:37.615Z"
     },
     "2026-04": {
       "status": "ok",
-      "at": "2026-12-16T19:00:19.065Z"
+      "at": "2026-12-17T15:12:38.733Z"
     },
     "2026-05": {
       "status": "ok",
-      "at": "2026-12-16T19:00:20.775Z"
+      "at": "2026-12-17T15:12:39.843Z"
     },
     "2026-06": {
       "status": "ok",
-      "at": "2026-12-16T19:00:22.474Z"
+      "at": "2026-12-17T15:12:41.515Z"
     },
     "2026-07": {
       "status": "ok",
-      "at": "2026-12-16T19:00:24.300Z"
+      "at": "2026-12-17T15:12:42.767Z"
     },
     "2026-08": {
       "status": "ok",
-      "at": "2026-12-16T19:00:26.139Z"
+      "at": "2026-12-17T15:12:43.797Z"
     },
     "2026-09": {
       "status": "ok",
-      "at": "2026-12-16T19:00:27.957Z"
+      "at": "2026-12-17T15:12:45.256Z"
     },
     "2026-10": {
       "status": "ok",
-      "at": "2026-12-16T19:00:29.794Z"
+      "at": "2026-12-17T15:12:46.623Z"
     },
     "2026-11": {
       "status": "indisponivel",
-      "at": "2026-12-16T19:00:30.009Z",
-      "reason": "receitas: resposta sem registros"
+      "at": "2026-12-17T15:12:46.971Z",
+      "reason": "despesas: resposta sem registros"
     },
     "2026-12": {
       "status": "indisponivel",
-      "at": "2026-12-16T19:00:30.517Z",
+      "at": "2026-12-17T15:12:47.457Z",
       "reason": "receitas: resposta sem registros"
     }
   },
-  "checkedAt": "2026-12-16T19:00:30.517Z"
+  "checkedAt": "2026-12-17T15:12:47.457Z"
 }
