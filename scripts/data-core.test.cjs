@@ -32,3 +32,20 @@ test("Liquidação anterior ao empenho localizado exige datas válidas",()=>{
  assert.ok(C.stageTimeline(rows)[0].flags.some(x=>x.includes("anterior ao primeiro empenho")));
  assert.equal(C.stageTimeline([...rows,{...base,evento:"Empenhado",valor:1,data:"sem data"}]).length,0);
 });
+
+test("PNCP: recorte de publicação, cobertura parcial e zero verificado são distintos",()=>{
+ const city="mendonca",code="3529500",cnpj="10558895000138",row={numeroControlePNCP:cnpj+"-1-1/2026",orgaoEntidade:{cnpj},unidadeOrgao:{codigoIbge:code},modalidadeId:6,dataPublicacaoPncp:"2026-12-15"};
+ const p={kind:"editais",selector:code+":6",start:"2026-10-01",end:"2026-12-20",extractedAt:"2026-12-20T00:00:00Z",count:1,rows:[row]};
+ const d={schema:1,city,code,orgs:{[cnpj]:"Órgão teste"},partitions:{["editais|"+code+":6|2026-10-01"]:p}};
+ const run=(model,mod,start,end)=>C.pncpSnapshotQuery(model,city,code,"editais",mod,start,end);
+ let q=run(d,"6","2026-12-01","2026-12-31");assert.equal(q.covered,20);assert.equal(q.required,31);assert.equal(q.totalRegistros,1);
+ q=run(d,"6","2026-12-01","2026-12-14");assert.equal(q.covered,14);assert.equal(q.totalRegistros,0);
+ q=run(d,"8","2026-12-01","2026-12-31");assert.equal(q.covered,0);assert.equal(q.totalRegistros,0);
+ assert.throws(()=>run(d,"6","2026-02-30","2026-12-31"));
+ assert.throws(()=>run({...d,partitions:{["editais|"+code+":6|2026-10-01"]:{...p,count:2}}},"6","2026-12-01","2026-12-31"));
+ assert.throws(()=>run({...d,partitions:{["editais|"+code+":6|2026-10-01"]:{...p,rows:[{...row,modalidadeId:8}]}}},"6","2026-12-01","2026-12-31"));
+ const cp={kind:"contratos",selector:cnpj,start:p.start,end:p.end,extractedAt:p.extractedAt,count:1,rows:[{...row,numeroControlePNCP:cnpj+"-2-1/2026"}]};
+ const c={...d,partitions:{...d.partitions,["contratos|"+cnpj+"|2026-10-01"]:cp}};
+ assert.equal(C.pncpSnapshotQuery(c,city,code,"contratos",cnpj,"2026-12-01","2026-12-31").totalRegistros,1);
+ assert.equal(C.pncpSnapshotQuery(c,city,code,"contratos","10558895001100","2026-12-01","2026-12-31").covered,0);
+});

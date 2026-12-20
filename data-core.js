@@ -43,4 +43,31 @@ function commonAmendmentAuthors(d,ids,year=null,min=2){
  }
  return {authors:[...map.values()].filter(a=>Object.keys(a.byCity).length>=min).sort((a,b)=>a.author.localeCompare(b.author,"pt-BR")||a.authorCode.localeCompare(b.authorCode)),coverage};
 }
-return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors};});
+/* PNCP publication-date coverage: a successful empty partition is distinct from a gap. */
+function pncpDate(value){if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;const t=Date.parse(value+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===value?t:null}
+function pncpSnapshotQuery(d,city,code,kind,selector,start,end,page=1){
+ const day=86400000,first=pncpDate(start),last=pncpDate(end);
+ if(first===null||last===null||first>last||(last-first)/day>364||!Number.isInteger(page)||page<1)throw Error("Informe período válido de até 365 dias.");
+ if(!d||d.schema!==1||d.city!==city||d.code!==code||!/^\d{7}$/.test(code)||!d.partitions||typeof d.partitions!=="object"||!d.orgs||typeof d.orgs!=="object")throw Error("Base PNCP não validada.");
+ if(kind==="editais"?!["6","8","9"].includes(selector)||!/^\d{7}$/.test(code):kind!=="contratos"||!/^\d{14}$/.test(selector))throw Error("Filtro PNCP inválido.");
+ const target=kind==="editais"?code+":"+selector:selector,covered=new Set(),records=new Map(),ranges=[],failures=[];
+ for(const [id,p] of Object.entries(d.partitions)){
+  if(!p||p.kind!==kind||p.selector!==target)continue;
+  const a=pncpDate(p.start),b=pncpDate(p.end);
+  if(a===null||b===null||a>b||id!==kind+"|"+target+"|"+p.start||!Number.isFinite(Date.parse(p.extractedAt))||!Array.isArray(p.rows)||!Number.isSafeInteger(p.count)||p.rows.length!==p.count||p.count>5000)throw Error("Partição PNCP inválida.");
+  if(b<first||a>last)continue;
+  const ids=new Set();
+  for(const r of p.rows){
+   const date=pncpDate(r?.dataPublicacaoPncp),cnpj=r?.orgaoEntidade?.cnpj,key=r?.numeroControlePNCP,typ=kind==="editais"?"1":"2";
+   const valid=typeof key==="string"&&new RegExp("^\\d{14}-"+typ+"-\\d{1,6}/\\d{4}$").test(key)&&typeof cnpj==="string"&&/^\d{14}$/.test(cnpj)&&key.startsWith(cnpj+"-")&&date!==null&&date>=a&&date<=b&&(kind==="editais"?String(r.unidadeOrgao?.codigoIbge)===code&&String(r.modalidadeId)===selector:cnpj===selector);
+   if(!valid||ids.has(key))throw Error("Registro PNCP divergente.");ids.add(key);
+   if(date>=first&&date<=last){if(records.has(key))throw Error("Conflito de identificador entre partições PNCP.");records.set(key,r)}
+  }
+  for(let t=Math.max(a,first);t<=Math.min(b,last);t+=day)covered.add(t);
+  ranges.push({start:p.start,end:p.end,extractedAt:p.extractedAt,count:p.count});
+ }
+ for(const p of Object.values(d.failures||{})){if(p?.kind===kind&&p.selector===target&&p.start<=end&&p.end>=start)failures.push({start:p.start,end:p.end,attemptedAt:p.attemptedAt,reason:String(p.reason||"indisponível")})}
+ const rows=[...records.values()].sort((a,b)=>b.dataPublicacaoPncp.localeCompare(a.dataPublicacaoPncp)||a.numeroControlePNCP.localeCompare(b.numeroControlePNCP)),required=(last-first)/day+1,pages=Math.ceil(rows.length/20);
+ return {rows:rows.slice((page-1)*20,page*20),totalRegistros:rows.length,totalPaginas:pages,covered:covered.size,required,ranges:ranges.sort((a,b)=>a.start.localeCompare(b.start)),failures,orgs:Object.entries(d.orgs).filter(([k,v])=>/^\d{14}$/.test(k)&&typeof v==="string")};
+}
+return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
