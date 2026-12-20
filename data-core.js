@@ -141,4 +141,56 @@ function pncpSnapshotQuery(d,city,code,kind,selector,start,end,page=1,sphere="al
  const rows=[...records.values()].filter(r=>sphere==="all"||sphereOf(r)===sphere).sort((a,b)=>b.dataPublicacaoPncp.localeCompare(a.dataPublicacaoPncp)||a.numeroControlePNCP.localeCompare(b.numeroControlePNCP)),required=(last-first)/day+1,pages=Math.ceil(rows.length/20);
  return {rows:rows.slice((page-1)*20,page*20),totalRegistros:rows.length,totalPaginas:pages,sphereCounts:counts,allRecords:records.size,covered:covered.size,required,ranges:ranges.sort((a,b)=>a.start.localeCompare(b.start)),failures,orgs:Object.entries(d.orgs).filter(([k,v])=>/^\d{14}$/.test(k)&&typeof v==="string")};
 }
-return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+/* State-wide CSV: exact CNPJ and original events; never infer missing records as zero. */
+function supplierCsv(text,id){
+ if(companyId(id)!==id||typeof text!=="string"||text.length>15000000)throw Error("CNPJ ou arquivo inválido");
+ text=text.replace(/^\uFEFF/,"");
+ function parse(sep){
+  const rows=[];let row=[],cell="",quoted=false,closed=false;
+  const field=()=>{row.push(cell);cell="";closed=false};
+  const line=()=>{field();if(row.some(v=>v.trim()))rows.push(row);row=[];if(rows.length>10001)throw Error("Arquivo acima do limite de 10 mil registros")};
+  for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else{quoted=false;closed=true}}else cell+=c;continue}
+   if(c===sep){field();continue}if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;line();continue}
+   if(c==='"'&&!cell&&!closed){quoted=true;continue}if(closed||c==='"')throw Error("Aspas inválidas no CSV");cell+=c
+  }
+  if(quoted)throw Error("Aspas não encerradas");if(cell||row.length||closed)line();return rows;
+ }
+ const aliases={year:["EXERCICIO","ANO","NR EXERCICIO"],city:["MUNICIPIO","NM MUNICIPIO"],org:["ORGAO","NM ORGAO"],month:["MES","NR MES"],event:["EVENTO","DS EVENTO"],id:["CPF CNPJ IDENT ESP","CPF CNPJ ID ESP","CPF CNPJ IDENTIFICACAO ESPECIAL","CNPJ","CPF CNPJ","ID FORNECEDOR","NR IDENTIFICADOR DESPESA"],name:["NOME DO FORNECEDOR","FORNECEDOR","NM FORNECEDOR"],date:["DATA DO EVENTO","DT EMISSAO DESPESA"],commitment:["NUMERO DO EMPENHO","NR EMPENHO","EMPENHO"],amount:["VALOR","VL DESPESA"]};
+ let records=null,ix=null;
+ for(const sep of [";",",","\t"]){try{const a=parse(sep);if(!a.length)continue;const h=a[0].map(supplierNameKey),indices=Object.fromEntries(Object.entries(aliases).map(([k,v])=>[k,h.findIndex(x=>v.includes(x))]));if(["year","city","month","event","id","amount"].every(k=>indices[k]>=0)){records=a;ix=indices;break}}catch(e){if(e.message.includes("10 mil"))throw e}}
+ if(!records)throw Error("Cabeçalho CSV não reconhecido. Exporte a consulta Despesas por Fornecedor do TCESP.");
+ const rows=[];
+ for(const [i,r] of records.slice(1).entries()){
+  if(r.length!==records[0].length)throw Error("Número de colunas inválido na linha "+(i+2));
+  const val=k=>ix[k]<0?"":r[ix[k]].trim(),year=Number(val("year")),city=val("city"),cityKey=supplierNameKey(city),month=/^\d{1,2}$/.test(val("month"))?Number(val("month")):months.findIndex(m=>supplierNameKey(m)===supplierNameKey(val("month"))),event=val("event");
+  if(companyId(val("id"))!==id)throw Error("O CSV contém linha sem o CNPJ completo consultado (linha "+(i+2)+").");
+  if(!Number.isInteger(year)||year<2000||year>2100||!Number.isInteger(month)||month<1||month>12||!cityKey||!event)throw Error("Município, exercício, mês ou evento inválido na linha "+(i+2));
+  const cents=Math.round(money(val("amount").replace(/^R\$\s*/,"").replace(/\u00a0/g,""))*100);if(!Number.isSafeInteger(cents))throw Error("Valor fora do intervalo seguro");
+  rows.push({city,cityKey,year,month,event,cents,id,org:val("org"),name:val("name"),date:val("date"),commitment:val("commitment")})
+ }
+ return rows;
+}
+function supplierCsvSummary(rows,year=null){
+ const groups=new Map();
+ for(const r of rows){if(year!==null&&r.year!==year)continue;const g=groups.get(r.cityKey)||{city:r.city,key:r.cityKey,years:new Set(),months:new Set(),count:0,paid:null,positive:0};
+  g.count++;g.years.add(r.year);g.months.add(key(r.year,r.month));
+  if(supplierNameKey(r.event)==="VALOR PAGO"){g.paid=(g.paid??0)+r.cents;if(!Number.isSafeInteger(g.paid))throw Error("Total fora do intervalo seguro");if(r.cents>0)g.positive++}
+  groups.set(r.cityKey,g);
+ }
+ return [...groups.values()].map(g=>({...g,years:[...g.years].sort((a,b)=>b-a),months:[...g.months].sort()})).sort((a,b)=>b.positive-a.positive||a.city.localeCompare(b.city,"pt-BR"));
+}
+/* Only actual PNCP contract records carrying the same verified corporate identity. */
+function supplierContracts(d,city,id){
+ if(companyId(id)!==id||!d||d.schema!==1||d.city!==city||!/^\d{7}$/.test(d.code)||!d.partitions||!d.orgs)throw Error("Base PNCP não validada");
+ let total=0,identified=0;const rows=[],seen=new Set();
+ for(const p of Object.values(d.partitions)){if(p?.kind!=="contratos")continue;
+  if(!Array.isArray(p.rows)||p.rows.length!==p.count||p.count>5000||!/^\d{14}$/.test(p.selector)||!pncpDate(p.start)||!pncpDate(p.end)||p.start>p.end)throw Error("Partição de contratos inválida");
+  for(const r of p.rows){const key=r?.numeroControlePNCP;if(typeof key!=="string"||!/^\d{14}-2-\d{1,6}\/\d{4}$/.test(key)||!key.startsWith(p.selector+"-")||r.orgaoEntidade?.cnpj!==p.selector||!pncpDate(r.dataPublicacaoPncp)||r.dataPublicacaoPncp<p.start||r.dataPublicacaoPncp>p.end||seen.has(key))throw Error("Registro divergente de contrato");seen.add(key);total++;
+   if(!r.fornecedorCnpj||companyId(r.fornecedorCnpj)!==r.fornecedorCnpj)continue;identified++;
+   if(r.fornecedorCnpj===id)rows.push(r)
+  }
+ }
+ return {total,identified,rows};
+}
+
+return {supplierCsv,supplierCsvSummary,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});

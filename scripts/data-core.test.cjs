@@ -72,3 +72,17 @@ test("Evolução de CNPJs: mesmos meses, presença positiva, estornos e particip
  const first=[r(a,100),r(a,-100),r(c,100),r(d,30,2),r(a,999,3,"CÂMARA")],second=[r(b,200),r(c,-10),r(d,50,3),r("CPF - PESSOA FÍSICA - "+c,999)];const s=C.samePeriodSupplierChanges(first,second,"Prefeitura","root");
  assert.deepEqual(s.common,[1]);assert.deepEqual(s.coverage,[[1,2],[1,3]]);assert.deepEqual(s.gross,[20000,20000]);const z=s.rows.find(x=>x.id==="10558895");assert.equal(z.kind,"Nos dois períodos");assert.equal(z.periods[0].cents,0);assert.equal(z.difference,20000);assert.deepEqual(z.share,[50,100]);assert.equal(s.rows.find(x=>x.id==="11222333").kind,"Somente no primeiro");assert.equal(C.samePeriodSupplierChanges(first,second,"Câmara").rows.length,0);
 });
+test("CSV estadual: cabeçalho oficial, CNPJ exato, município externo e estornos",()=>{
+ const id="10558895000138",header="Exercício;Município;Órgão;Mês;Evento;Número do Empenho;CPF / CNPJ / Ident.Esp.;Nome do Fornecedor;Data do evento;Valor";
+ const r=(city,event,value,cnpj=id)=>`2026;${city};PREFEITURA;Janeiro;${event};1;${cnpj};"EMPRESA; TESTE";01/01/2026;${value}`;
+ const rows=C.supplierCsv([header,r("Mendonça","Valor Pago","10,10"),r("Cajamar","Valor Pago","1.000,00"),r("Cajamar","Valor Pago","-20,00"),r("Santos","Empenhado","5,00")].join("\r\n"),id);
+ assert.equal(rows[0].name,"EMPRESA; TESTE");const g=C.supplierCsvSummary(rows,2026);assert.equal(g.find(x=>x.city==="Cajamar").paid,98000);assert.equal(g.find(x=>x.city==="Santos").paid,null);assert.deepEqual(C.supplierCsvSummary(rows,2025),[]);
+ assert.throws(()=>C.supplierCsv(header+"\n"+r("Cajamar","Valor Pago","1,00","10558895001100"),id),/CNPJ/);
+ assert.throws(()=>C.supplierCsv(header+"\n"+r("Cajamar","Valor Pago","NaN"),id));
+ assert.throws(()=>C.supplierCsv("not a CSV",id));
+});
+test("Contratos PNCP: compara fornecedor e não CNPJ do comprador; informa cobertura",()=>{
+ const id="10558895000138",buyer="11222333000181",row={numeroControlePNCP:buyer+"-2-1/2026",orgaoEntidade:{cnpj:buyer},dataPublicacaoPncp:"2026-01-02",fornecedorCnpj:id};
+ const d={schema:1,city:"mendonca",code:"3529500",orgs:{},partitions:{a:{kind:"contratos",selector:buyer,start:"2026-01-01",end:"2026-03-31",count:2,rows:[row,{...row,numeroControlePNCP:buyer+"-2-2/2026",fornecedorCnpj:undefined}]}}};
+ assert.deepEqual(C.supplierContracts(d,"mendonca",id),{total:2,identified:1,rows:[row]});assert.equal(C.supplierContracts(d,"mendonca",buyer).rows.length,0);
+});
