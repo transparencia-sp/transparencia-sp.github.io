@@ -6,6 +6,7 @@ import json
 import re
 import unicodedata
 import urllib.request
+import urllib.error
 import urllib.parse
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -127,15 +128,16 @@ def update(city, years):
             rows=parse(json.loads(raw.decode("utf-8-sig")),city,year)
             if not rows and data["years"].get(key,{}).get("rows"):
                 raise ValueError("retorno vazio inesperado; preservado anterior")
-            data["years"][key]={"checkedAt":now(),"source":url,"sourceSha256":hashlib.sha256(raw).hexdigest(),
+            data["years"][key]={"checkedAt":now(),"captureMethod":"api-http","source":url,"sourceSha256":hashlib.sha256(raw).hexdigest(),
                                 "count":len(rows),"gross":sum(r["gross"] for r in rows),
                                 "cancelled":sum(r["cancelled"] for r in rows),"rows":rows}
             data["failures"].pop(key,None)
             print(f"{city} {year}: {len(rows)} registros; valor bruto {data['years'][key]['gross']} centavos")
         except Exception as exc:
             # Do not print response bodies or values / identifiers.
-            data["failures"][key]={"checkedAt":now(),"reason":type(exc).__name__}
-            print(f"::warning::{city} {year}: {type(exc).__name__}; fonte anterior preservada")
+            reason=f"HTTP {exc.code}" if isinstance(exc,urllib.error.HTTPError) else type(exc).__name__
+            data["failures"][key]={"checkedAt":now(),"reason":reason}
+            print(f"::warning::{city} {year}: {reason}; fonte anterior preservada")
             failed=True
     OUT.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix(".tmp")

@@ -5,6 +5,7 @@ on:
     paths:
       - 'app.js'
       - 'diarias.js'
+      - 'updates/diarias/**'
       - 'scripts/update-diarias.py'
       - 'scripts/diarias.test.cjs'
       - 'index.html'
