@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.16.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.17.0-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -442,9 +442,80 @@ function audit(){
   $("#auditSec").insertAdjacentHTML("beforeend",`<section class="card audit-section"><h3>Ciclo da despesa — cotejo cronológico e financeiro</h3><p>${chronological.length} agrupamento(s) para conferência; exibidos até 100. Agrupamento pelo exercício, órgão, empenho e identificador do credor. Datas são as registradas na fonte, não a data de apresentação de documentos. Ausência de liquidação na base consultada não comprova ausência de liquidação real; saldos de outros exercícios, estornos, lacunas e correções podem explicar diferenças.</p><div class="audit-tablewrap"><table><thead><tr><th>Órgão</th><th>Empenho</th><th>Credor</th><th>Primeiro empenho positivo datado</th><th>Primeira liquidação positiva datada</th><th>Primeiro pagamento positivo datado</th><th>Empenho líquido</th><th>Liquidado</th><th>Pago</th><th>Sinal documental</th></tr></thead><tbody>${rows}</tbody></table></div>${!chronological.length?"<p>Nenhum sinal identificado no recorte carregado.</p>":""}<p>Verifique a nota de empenho, documentos da liquidação, ordem de pagamento e, se aplicável, restos a pagar.</p></section>`);
   $("#auditSec").querySelectorAll("[data-dossier-key]").forEach(b=>b.addEventListener("click",()=>showPaymentDetails(b.dataset.dossierKey)));
   mountCommitmentViewer(y,org,d);
+  mountDailyAudit(y,org,d);
   $("#auditSec").querySelectorAll("[data-open-commitment]").forEach(b=>b.onclick=()=>openCommitment(b.dataset.openCommitment));
 
 }
+/* On-demand daily financial reconciliation. Each result is independently inspectable. */
+function mountDailyAudit(year,org,rows){
+ const host=document.createElement("section");host.id="dailyAudit";host.className="card audit-section daily-audit";
+ host.innerHTML='<h3>Conferência diária do ciclo da despesa</h3><p>Encontre diferenças que os totais anuais podem esconder: pagamentos ou liquidações cujo acumulado diário ultrapassa o estágio anterior localizado, mesmo se a diferença desaparecer mais tarde.</p><p class="value-hint"><strong>Não é indicação de dano ou ilegalidade.</strong> A análise parte de saldo inicial zero apenas para comparar os lançamentos disponíveis. Restos a pagar, estornos, registros ausentes e datas informadas na fonte podem explicar diferenças. Eventos do mesmo dia são somados sem presumir sua ordem; não é possível aferir a data da entrega/atesto.</p><button type="button" data-daily-run>Executar conferência diária</button><p role="status" data-daily-status>Nenhuma conferência executada.</p><div data-daily-output></div>';
+ $("#auditSec .audit-hero").after(host);
+ const add=(tag,v,p)=>{const e=document.createElement(tag);if(v!=null)e.textContent=String(v);p.append(e);return e},button=(label,p,fn)=>{const b=add("button",label,p);b.type="button";b.onclick=fn;return b};
+ const out=host.querySelector("[data-daily-output]"),status=host.querySelector("[data-daily-status]");
+ const cov=[...new Set(rows.map(r=>+r.mesNum).filter(m=>m>=1&&m<=12))].sort((a,b)=>a-b);
+ const coverageText=year+" · "+org+" · "+cov.length+"/12 competências com registros: "+coverageLabel(cov);
+ const hashes=cov.flatMap(m=>{const k=TCESPData.key(year,m),h=db._publishedHashes?.[k];return !db._localEdits?.[k]&&/^[a-f0-9]{64}$/.test(h||"")?[k+" "+h]:[]});
+ const notes=["Saldo inicial igual a zero apenas para o cálculo dos eventos localizados; não representa saldo contábil real. Restos a pagar e competências ausentes podem alterar o resultado.","Somas em centavos, com sinais e anulações preservados, agrupadas pelo encerramento de cada dia informado. Não há inferência de ordem intradiária nem da data de medição, entrega ou atesto.","Diferença é um ponto de conferência, não prejuízo, sobrepreço ou prova de irregularidade. Não somar os máximos de grupos ou estágios como dano.","Grupos com data ausente, inválida, fora do exercício ou valor inválido são excluídos do cálculo diário e exibidos separadamente. Apenas CNPJs válidos e empenhos/órgãos identificados entram no agrupamento."];
+ const money=v=>v==null?"Indisponível":brl(v/100),name=g=>g.names.join(" / ")||"Credor sem nome informado";
+ const situation=g=>g.status==="blocked"?"Sem cronologia verificável":g.closingPay||g.closingLiq?"Diferença no último dia registrado":"Diferença superada no recorte";
+ const issueText=g=>g.issues.missing+" data(s) ausente(s)/inválida(s); "+g.issues.outside+" fora do exercício; "+g.issues.invalid+" valor(es) inválido(s)";
+ const heads=["Órgão","Empenho","Credor","CNPJ","Primeira liquidação > empenho","Maior diferença L − E","Primeiro pagamento > liquidação","Maior diferença P − L","Diferença L − E no último dia","Diferença P − L no último dia","Situação"];
+ const cells=g=>[g.org,g.reference,name(g),g.cnpj,g.firstLiq||"—",money(g.maxLiq),g.firstPay||"—",money(g.maxPay),money(g.closingLiq),money(g.closingPay),situation(g)];
+ const dayHead=["Data","Empenho líquido do dia","Liquidado do dia","Pago do dia","Empenho líquido acumulado","Liquidado acumulado","Pago acumulado","Diferença L − E","Diferença P − L"];
+ const dayRows=g=>g.days.map(d=>[d.date,money(d.change.net),money(d.change.liq),money(d.change.paid),money(d.balance.net),money(d.balance.liq),money(d.balance.paid),money(d.gapLiq),money(d.gapPay)]);
+ const eventHead=["Competência","Data informada","Evento","Valor"];
+ const eventRows=g=>g.events.map(e=>[TCESPData.key(year,e.month),e.date||"Não informada",e.event,money(e.cents)]);
+ function table(parent,caption,head,data,attribute){const wrap=add("div",null,parent);wrap.className="audit-tablewrap";const t=add("table",null,wrap);if(attribute)t.setAttribute(attribute,"");add("caption",caption,t);const tr=add("tr",null,add("thead",null,t));for(const h of head)add("th",h,tr).scope="col";const body=add("tbody",null,t);for(const row of data){const r=add("tr",null,body);for(const v of row)add("td",v,r)}return body}
+ const summaryRows=g=>[["Exercício",String(year)],["Órgão",g.org],["Empenho",g.reference],["Credor",name(g)],["CNPJ",g.cnpj],["Cobertura",coverageText],["Situação",situation(g)],["Maior diferença L − E",money(g.maxLiq)],["Maior diferença P − L",money(g.maxPay)],["Diferença L − E no último dia",money(g.closingLiq)],["Diferença P − L no último dia",money(g.closingPay)],["Datas/valores impeditivos",issueText(g)],["Hashes de competências publicadas",hashes.join("\n")||"Sem hash publicado disponível"]];
+ const tables=g=>[{title:"Fechamento acumulado por data",head:dayHead,rows:dayRows(g)},{title:"Lançamentos de origem",head:eventHead,rows:eventRows(g)}].filter(t=>t.rows.length);
+ function detail(g,detailPanel){
+  detailPanel.replaceChildren();
+  add("h4","Empenho "+g.reference+" · "+name(g),detailPanel);add("p",coverageText+" | "+situation(g),detailPanel);
+  if(g.status==="blocked")add("p","Cálculo diário não apresentado: "+issueText(g)+".",detailPanel);
+  table(detailPanel,"Resumo do agrupamento",["Campo","Resultado"],summaryRows(g),"data-daily-summary");
+  const tools=add("div",null,detailPanel);tools.className="daily-actions";
+  button("Gerar PDF / JSON desta conferência",tools,()=>{
+   const reportTables=[{title:"Resumo do agrupamento",head:["Campo","Resultado"],rows:summaryRows(g)},...tables(g)].map(t=>({caption:t.title,rows:[t.head,...t.rows].map((r,i)=>({header:i===0,cells:r.map(text=>({text:String(text),span:1}))}))}));
+   const p={schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:CITY.id,scope:"Conferência diária — empenho "+g.reference,portal:"https://transparencia-sp.github.io/",globalFilters:{Exercício:String(year),Órgão:g.org,CNPJ:g.cnpj,Empenho:g.reference,Cobertura:coverageText},controls:[],metrics:[{label:"Maior diferença P − L",value:money(g.maxPay)},{label:"Maior diferença L − E",value:money(g.maxLiq)}],charts:[],tables:reportTables,sources:[tceExpenseUrl(year)],evidence:{group:g,coverage:cov,hashes,org},lines:[],notes};
+   openDocumentaryReport?.(detailPanel,p.scope,true,p);
+  }).dataset.dailyReport="";
+  researchSaveButton(tools,()=>({schema:1,kind:"Conferência diária",title:"Conferência diária — "+g.reference+" · "+name(g),municipality:CITY.nome,reference:g.reference,cnpj:g.cnpj,fields:summaryRows(g).map(([label,value])=>({label,value})),tables:tables(g),timeline:g.events.filter(e=>e.iso&&e.cents!==null).map(e=>({date:e.iso,event:e.event,reference:g.reference,cents:e.cents})),sources:[tceExpenseUrl(year)],notes,portalVersion:APP_VERSION}));
+  button("Abrir Raio-X do empenho",tools,()=>openCommitment(g.reference));
+  for(const t of tables(g))table(detailPanel,t.title,t.head,t.rows,t.head===dayHead?"data-daily-ledger":"data-daily-events");
+  add("p","Para confirmar: solicite empenho, contrato/ata, nota fiscal, atesto/medição, ordens de pagamento e registros de restos a pagar ou retificação, conforme o caso.",detailPanel);
+  const link=add("a","Consultar despesas no TCESP",detailPanel);link.href=tceExpenseUrl(year);link.target="_blank";link.rel="noopener noreferrer";
+ }
+ host.querySelector("[data-daily-run]").onclick=()=>{
+  if(localBusy||$("#ano").disabled){status.textContent="Aguarde o carregamento dos dados.";return}
+  out.replaceChildren();
+  try{
+   const result=TCESPData.cumulativeCommitmentAudit(rows,year);
+   status.textContent=result.examined+" eventos examinados · "+result.groups+" grupos de CNPJ/órgão/empenho · "+result.evaluable+" avaliáveis · "+(result.results.length-result.blocked)+" com diferença · "+result.blocked+" sem cronologia verificável · "+result.excluded+" eventos sem identificação empresarial/órgão/empenho suficientes. "+coverageText+".";
+   const form=add("div",null,out);form.className="daily-filters";
+   const filter=(label,entries)=>{const l=add("label",label,form),s=add("select",null,l);for(const [value,text] of entries)s.add(new Option(text,value));return s};
+   const kind=filter("Tipo de conferência",[["all","Todas as diferenças"],["pay","Pagamento > liquidação"],["liq","Liquidação > empenho"],["closed","Diferença no último dia"],["resolved","Diferença superada no recorte"],["blocked","Datas/valores impeditivos"]]);kind.dataset.dailyFilter="";
+   const min=filter("Diferença mínima para exibir",[["0","Qualquer valor"],["100000","R$ 1.000"],["1000000","R$ 10.000"],["10000000","R$ 100.000"]]);min.dataset.dailyMinimum="";
+   const searchL=add("label","Credor, CNPJ ou empenho",form),query=add("input",null,searchL);query.type="search";query.placeholder="Buscar nos grupos";query.dataset.dailySearch="";
+   const info=add("p",null,out);info.setAttribute("role","status");info.dataset.dailyCount="";
+   const action=add("div",null,out);action.className="daily-actions";let selected=[],page=0;
+   button("Baixar índice filtrado (CSV)",action,()=>csvDownload([["Município","Exercício","Competências com registros","Filtro",...heads,"Datas/valores impeditivos","Observação"],...selected.map(g=>[CITY.nome,year,coverageLabel(cov),kind.selectedOptions[0].textContent,...cells(g),issueText(g),notes[0]+" "+notes[2]])])).dataset.dailyCsv="";
+   const list=add("div",null,out),pages=add("div",null,out);pages.className="daily-actions";const detailPanel=add("section",null,out);detailPanel.className="daily-detail";detailPanel.hidden=true;
+   function paint(reset=false){
+    if(reset)page=0;detailPanel.hidden=true;detailPanel.replaceChildren();list.replaceChildren();pages.replaceChildren();
+    const q=searchNorm(query.value).trim();min.disabled=kind.value==="blocked";
+    selected=result.results.filter(g=> (kind.value==="blocked"?g.status==="blocked":g.status==="difference"&&(kind.value!=="pay"||g.maxPay>0)&&(kind.value!=="liq"||g.maxLiq>0)&&(kind.value!=="closed"||g.closingPay||g.closingLiq)&&(kind.value!=="resolved"||!g.closingPay&&!g.closingLiq)&&Math.max(kind.value==="liq"?0:g.maxPay,kind.value==="pay"?0:g.maxLiq)>=Number(min.value))&&(!q||searchNorm([g.reference,name(g),g.cnpj,g.org].join(" ")).includes(q)||q.replace(/\D/g,"").length===14&&q.replace(/\D/g,"")===g.cnpj));
+    const max=Math.max(1,Math.ceil(selected.length/20));page=Math.min(page,max-1);info.textContent=selected.length+" grupo(s) no filtro · página "+(page+1)+"/"+max;
+    if(!selected.length){add("p","Nenhum agrupamento atende ao filtro. Isso não certifica regularidade ou completude.",list);return}
+    const visible=selected.slice(page*20,page*20+20),body=table(list,"Índice de conferência (L = liquidado; E = empenho líquido; P = pago)",[...heads,"Consultar"],visible.map(g=>[...cells(g),""]),"data-daily-table");
+    [...body.rows].forEach((tr,i)=>button("Ver detalhes",tr.cells[tr.cells.length-1],()=>{detailPanel.hidden=false;detail(visible[i],detailPanel);detailPanel.scrollIntoView({block:"start"})}));
+    const prev=button("Anterior",pages,()=>{page--;paint()});prev.disabled=page===0;add("span",(page*20+1)+"–"+Math.min(selected.length,(page+1)*20)+" de "+selected.length,pages);const next=button("Próxima",pages,()=>{page++;paint()});next.disabled=page+1>=max;
+   }
+   kind.onchange=min.onchange=query.oninput=()=>paint(true);paint();
+  }catch(e){status.textContent="Conferência indisponível: "+e.message;out.replaceChildren()}
+ };
+}
+
 function openCommitment(number){
  const root=$("#commitmentViewer");if(!root)return;const field=root.querySelector("input[name=number]");field.value=number;root.querySelector("form").requestSubmit();root.scrollIntoView({block:"start"});
 }

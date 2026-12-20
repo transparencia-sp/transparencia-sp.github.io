@@ -80,6 +80,25 @@ def run(browser,mobile=False):
  pdf=Path(pw.value.path()).read_bytes();assert pdf.startswith(b"%PDF-1.4") and pdf.endswith(b"%%EOF\n") and b"/Type /Page " in pdf and hashlib.sha256(data).hexdigest().encode().hex().encode() in pdf
  doc.close()
  choose(page,"auditoria",mobile)
+ page.locator("[data-daily-run]").click()
+ assert "251 com diferença" in page.locator("[data-daily-status]").inner_text()
+ page.locator("[data-daily-filter]").select_option("blocked");assert "0 grupo(s)" in page.locator("[data-daily-count]").inner_text()
+ page.locator("[data-daily-filter]").select_option("pay")
+ page.locator("[data-daily-minimum]").select_option("100000");assert "0 grupo(s)" in page.locator("[data-daily-count]").inner_text()
+ page.locator("[data-daily-minimum]").select_option("0")
+ page.locator("[data-daily-search]").fill("0-2026")
+ page.locator("[data-daily-table] tbody tr").filter(has_text="0-2026").first.get_by_role("button",name="Ver detalhes").click()
+ assert page.locator("[data-daily-ledger] tbody tr").count()==1
+ assert "Diferença no último dia registrado" in page.locator("[data-daily-summary]").inner_text()
+ with page.expect_popup() as wp:page.locator("[data-daily-report]").click()
+ daily=wp.value;daily.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with daily.expect_download() as dw:daily.get_by_role("button",name="Baixar anexo JSON").click()
+ model=json.loads(Path(dw.value.path()).read_bytes());assert model["evidence"]["group"]["maxPay"]==1000 and model["evidence"]["group"]["closingPay"]==1000
+ daily.close()
+ with page.expect_download() as dw:page.locator("[data-daily-csv]").click()
+ assert "Diferença P − L" in Path(dw.value.path()).read_text(encoding="utf-8-sig")
+ page.locator('#dailyAudit [data-case-save]').click();page.get_by_text("Guardado no caso",exact=False).first.wait_for()
+ page.evaluate("localStorage.removeItem('transparencia-sp-caderno-v1')")
  page.locator('#commitmentViewer input[name="number"]').fill("0-2026");page.locator('#commitmentViewer button[type=submit]').click()
  assert page.locator("[data-commitment-events] tbody tr").count()==1
  assert "R$" in page.locator("[data-commitment-summary]").inner_text()

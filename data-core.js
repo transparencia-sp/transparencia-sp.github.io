@@ -320,7 +320,7 @@ function caseSource(raw){
 function casePayload(raw){
  const str=(v,max,required=false)=>{if(typeof v!=="string"||v.length>max||required&&!v.trim())throw Error("Campo do achado inválido");return v};
  const arr=(v,max)=>{if(!Array.isArray(v)||v.length>max)throw Error("Achado excede os limites");return v};
- if(!raw||raw.schema!==1||!["Busca por valor","Raio-X do empenho","Edital PNCP","Contrato PNCP","Relatório documental"].includes(raw.kind))throw Error("Tipo de achado inválido");
+ if(!raw||raw.schema!==1||!["Busca por valor","Raio-X do empenho","Conferência diária","Edital PNCP","Contrato PNCP","Relatório documental"].includes(raw.kind))throw Error("Tipo de achado inválido");
  const fields=arr(raw.fields,40).map(x=>({label:str(x?.label,150,true),value:str(x?.value,8000)}));
  const tables=arr(raw.tables,25).map(t=>{
   const head=arr(t?.head,20).map(s=>str(s,300,true));if(!head.length)throw Error("Tabela sem colunas");
@@ -345,4 +345,49 @@ function validateResearchCase(c){
  return {id:c.id,title:c.title.trim(),notes:c.notes,createdAt:c.createdAt,updatedAt:c.updatedAt,items}
 }
 
-return {caseSource,casePayload,caseIsoDate,validateResearchCase,amountCents,valueBounds,reverseExpenseSearch,reversePncpSearch,supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+/* Compare daily closing balances, not intra-day order or payment legality.
+ * Zero opening balance is an analytical convention, not an accounting assertion. */
+function cumulativeCommitmentAudit(rows,year){
+ if(!Number.isInteger(year)||year<1900||year>2100)throw Error("Exercício inválido");
+ const stages=new Map([["Empenhado","emp"],["Reforço","reinforcement"],["Anulação","cancellation"],["Valor Liquidado","liq"],["Valor Pago","paid"]]),groups=new Map();
+ const sum=(a,b)=>{const n=a+b;if(!Number.isSafeInteger(n))throw Error("Total fora do intervalo seguro");return n};
+ const blank=()=>({emp:0,reinforcement:0,cancellation:0,liq:0,paid:0});
+ const reasons={missing:0,invalid:0,outside:0};let examined=0,excluded=0;
+ for(const r of rows){
+  if(+r.ano!==year||!stages.has(r.evento))continue;examined++;
+  const cnpj=companyId(r.fornecedorId),org=String(r.orgao||"").trim(),reference=String(r.empenho||"").trim();
+  if(!cnpj||!org||!reference){excluded++;continue}
+  const key=JSON.stringify([org,reference,cnpj]);if(!groups.has(key))groups.set(key,{cnpj,org,reference,names:new Set(),events:[],days:new Map(),issues:{missing:0,invalid:0,outside:0},totals:blank()});
+  const g=groups.get(key),cents=typeof r.valor==="number"?Math.round(r.valor*100):NaN,field=stages.get(r.evento),raw=String(r.data||"").trim(),valid=Number.isSafeInteger(cents);
+  const iso=/^(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{4}-\d{2}-\d{2}(?:T.*)?)$/.test(raw)?caseIsoDate(raw):null;
+  let issue=!valid?"invalid":!iso?"missing":+iso.slice(0,4)!==year?"outside":null;
+  if(issue){g.issues[issue]++;reasons[issue]++}
+  if(r.fornecedor)g.names.add(String(r.fornecedor));
+  g.events.push({date:raw,iso,month:+r.mesNum,event:r.evento,cents:valid?cents:null});
+  if(valid)g.totals[field]=sum(g.totals[field],cents);
+  if(issue)continue;
+  if(!g.days.has(iso))g.days.set(iso,blank());
+  const day=g.days.get(iso);day[field]=sum(day[field],cents);
+ }
+ const results=[];let evaluable=0,blocked=0;
+ for(const g of groups.values()){
+  const {cnpj,org,reference,issues,totals}=g,names=[...g.names].sort(),events=g.events.sort((a,b)=>(a.iso||"9999").localeCompare(b.iso||"9999")||a.month-b.month||a.event.localeCompare(b.event)||((a.cents??0)-(b.cents??0)));
+  const base={cnpj,org,reference,names,issues,events,totals:{net:sum(sum(totals.emp,totals.reinforcement),-totals.cancellation),liq:totals.liq,paid:totals.paid}};
+  if(Object.values(issues).some(Boolean)){blocked++;results.push({...base,status:"blocked",days:[],maxPay:null,maxLiq:null,firstPay:null,firstLiq:null,closingPay:null,closingLiq:null});continue}
+  evaluable++;const cum={net:0,liq:0,paid:0},days=[];let maxPay=0,maxLiq=0,firstPay=null,firstLiq=null;
+  for(const [date,d] of [...g.days].sort(([a],[b])=>a.localeCompare(b))){
+   const change={net:sum(sum(d.emp,d.reinforcement),-d.cancellation),liq:d.liq,paid:d.paid};
+   for(const k of ["net","liq","paid"])cum[k]=sum(cum[k],change[k]);
+   // Do not call negative balances alone an unmatched payment or liquidation.
+   const gapPay=cum.paid>0?Math.max(0,sum(cum.paid,-cum.liq)):0,gapLiq=cum.liq>0?Math.max(0,sum(cum.liq,-cum.net)):0;
+   if(gapPay>0&&!firstPay)firstPay=date;if(gapLiq>0&&!firstLiq)firstLiq=date;
+   maxPay=Math.max(maxPay,gapPay);maxLiq=Math.max(maxLiq,gapLiq);
+   days.push({date,change:{...change},balance:{...cum},gapPay,gapLiq});
+  }
+  if(maxPay||maxLiq)results.push({...base,status:"difference",days,maxPay,maxLiq,firstPay,firstLiq,closingPay:days.at(-1)?.gapPay||0,closingLiq:days.at(-1)?.gapLiq||0});
+ }
+ results.sort((a,b)=>Number(a.status==="blocked")-Number(b.status==="blocked")||Math.max(b.maxPay||0,b.maxLiq||0)-Math.max(a.maxPay||0,a.maxLiq||0)||a.org.localeCompare(b.org)||a.reference.localeCompare(b.reference,"pt-BR",{numeric:true})||a.cnpj.localeCompare(b.cnpj));
+ return {year,examined,excluded,groups:groups.size,evaluable,blocked,reasons,results}
+}
+
+return {cumulativeCommitmentAudit,caseSource,casePayload,caseIsoDate,validateResearchCase,amountCents,valueBounds,reverseExpenseSearch,reversePncpSearch,supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
