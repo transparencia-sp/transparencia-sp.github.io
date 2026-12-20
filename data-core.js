@@ -37,9 +37,9 @@ function supplierMonth(rows,org="Todos",mode="exact"){
   if(org==="Prefeitura"&&!o.includes("PREFEITURA")||org==="Câmara"&&!o.includes("CAMARA"))continue;
   const c=companyId(r.fornecedorId);if(!c)continue;
   const id=mode==="root"?c.slice(0,8):c,v=Math.round(r.valor*100);
-  if(!map.has(id))map.set(id,{id,cents:0,payments:0,positive:0,names:new Set(),companies:new Set()});
+  if(!map.has(id))map.set(id,{id,cents:0,gross:0,payments:0,positive:0,names:new Set(),companies:new Set()});
   const g=map.get(id);if(!Number.isSafeInteger(v)||!Number.isSafeInteger(g.cents+v))throw Error("Valor inválido");
-  g.cents+=v;g.payments++;if(v>0)g.positive++;if(r.fornecedor)g.names.add(String(r.fornecedor));g.companies.add(c);
+  g.cents+=v;g.payments++;if(v>0){if(!Number.isSafeInteger(g.gross+v))throw Error("Total positivo inválido");g.positive++;g.gross+=v;}if(r.fornecedor)g.names.add(String(r.fornecedor));g.companies.add(c);
  }
  return [...map.values()].map(g=>({...g,names:[...g.names],companies:[...g.companies]}));
 }
@@ -54,6 +54,30 @@ function commonSuppliers(packs,months){
  }
  const rows=[...map.values()].map(x=>({...x,names:[...x.names].sort(),companies:[...x.companies].sort(),citiesCount:Object.values(x.cities).filter(c=>c.positive>0).length})).filter(x=>x.citiesCount>=2).sort((a,b)=>b.citiesCount-a.citiesCount||b.cents-a.cents||a.id.localeCompare(b.id));
  return {common,rows};
+}
+/* Compare same months with records for the selected organ, including signed payment events. */
+function samePeriodSupplierChanges(a,b,org="Todos",mode="exact"){
+ if(!["Todos","Prefeitura","Câmara"].includes(org)||!["exact","root"].includes(mode))throw Error("Filtro inválido");
+ const parts=rows=>{const map=new Map();for(const r of rows){const o=String(r.orgao||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase(),m=+r.mesNum;if(m<1||m>12||!Number.isInteger(m)||org==="Prefeitura"&&!o.includes("PREFEITURA")||org==="Câmara"&&!o.includes("CAMARA"))continue;if(!map.has(m))map.set(m,[]);map.get(m).push(r)}return map};
+ const maps=[parts(a),parts(b)],coverage=maps.map(p=>[...p.keys()].sort((a,b)=>a-b)),common=coverage[0].filter(m=>maps[1].has(m)),groups=new Map(),gross=[0,0];
+ const sum=(x,y)=>{const v=x+y;if(!Number.isSafeInteger(v))throw Error("Total fora do intervalo seguro");return v};
+ for(let i=0;i<2;i++)for(const m of common)for(const g of supplierMonth(maps[i].get(m),org,mode)){
+  if(!groups.has(g.id))groups.set(g.id,{id:g.id,names:new Set(),companies:new Set(),periods:[{cents:0,gross:0,positive:0,count:0},{cents:0,gross:0,positive:0,count:0}]});
+  const x=groups.get(g.id),z=x.periods[i];z.cents=sum(z.cents,g.cents);z.gross=sum(z.gross,g.gross);gross[i]=sum(gross[i],g.gross);z.positive+=g.positive;z.count+=g.payments;g.names.forEach(n=>x.names.add(n));g.companies.forEach(c=>x.companies.add(c));
+ }
+ const rows=[...groups.values()].map(g=>{const [a,b]=g.periods;return {...g,names:[...g.names].sort(),companies:[...g.companies].sort(),difference:sum(b.cents,-a.cents),share:g.periods.map((p,i)=>gross[i]>0?p.gross/gross[i]*100:null),kind:a.positive&&b.positive?"Nos dois períodos":b.positive?"Somente no segundo":a.positive?"Somente no primeiro":"Apenas valores não positivos"}}).sort((a,b)=>Math.abs(b.difference)-Math.abs(a.difference)||a.id.localeCompare(b.id));
+ return {coverage,common,gross,rows};
+}
+/* Exact commitment number: retain distinct organs and supplier identifiers, all events, duplicates and unknown dates. */
+function commitmentLedger(rows,year,number){
+ const emp=String(number??"").trim();if(!emp||emp.length>80||!Number.isInteger(year))throw Error("Informe o número exato do empenho");
+ const date=s=>{const a=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(String(s||"").trim()),b=/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(String(s||"").trim());const iso=a?a[3]+"-"+a[2].padStart(2,"0")+"-"+a[1].padStart(2,"0"):b?b[1]+"-"+b[2]+"-"+b[3]:null;if(!iso)return null;const t=Date.parse(iso+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===iso?iso:null};
+ const groups=new Map();
+ for(const r of rows){if(+r.ano!==year||String(r.empenho??"").trim()!==emp)continue;const id=companyId(r.fornecedorId)||String(r.fornecedorId||"").trim()||("NOME:"+String(r.fornecedor||"(sem nome)")),org=String(r.orgao||"(não informado)"),k=JSON.stringify([org,id]),v=Math.round(r.valor*100);if(!Number.isSafeInteger(v))throw Error("Valor inválido");
+  if(!groups.has(k))groups.set(k,{org,id,names:new Set(),events:[],emp:0,reinforcement:0,cancellation:0,net:0,liq:0,paid:0});
+  const g=groups.get(k);g.names.add(String(r.fornecedor||"(sem nome)"));g.events.push({month:+r.mesNum,date:String(r.data||""),iso:date(r.data),event:String(r.evento||""),cents:v});const field={"Empenhado":"emp","Reforço":"reinforcement","Anulação":"cancellation","Valor Liquidado":"liq","Valor Pago":"paid"}[r.evento];if(typeof field==="string"&&Object.hasOwn(g,field)){g[field]+=v;if(!Number.isSafeInteger(g[field]))throw Error("Total inválido")}
+ }
+ return [...groups.values()].map(g=>{g.net=g.emp+g.reinforcement-g.cancellation;if(!Number.isSafeInteger(g.net))throw Error("Total inválido");return {...g,names:[...g.names].sort(),events:g.events.sort((a,b)=>(a.iso||"9999").localeCompare(b.iso||"9999")||a.month-b.month)}}).sort((a,b)=>a.org.localeCompare(b.org,"pt-BR")||a.names[0].localeCompare(b.names[0],"pt-BR"));
 }
 function stageTimeline(rows){
  const groups=new Map(),date=s=>{const a=/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})$/.exec(String(s||""))||/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(String(s||""));if(!a)return null;const iso=a[1].length===4?a[1]+"-"+a[2]+"-"+a[3]:a[3]+"-"+a[2]+"-"+a[1];const t=Date.parse(iso+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===iso?iso:null};
@@ -117,4 +141,4 @@ function pncpSnapshotQuery(d,city,code,kind,selector,start,end,page=1,sphere="al
  const rows=[...records.values()].filter(r=>sphere==="all"||sphereOf(r)===sphere).sort((a,b)=>b.dataPublicacaoPncp.localeCompare(a.dataPublicacaoPncp)||a.numeroControlePNCP.localeCompare(b.numeroControlePNCP)),required=(last-first)/day+1,pages=Math.ceil(rows.length/20);
  return {rows:rows.slice((page-1)*20,page*20),totalRegistros:rows.length,totalPaginas:pages,sphereCounts:counts,allRecords:records.size,covered:covered.size,required,ranges:ranges.sort((a,b)=>a.start.localeCompare(b.start)),failures,orgs:Object.entries(d.orgs).filter(([k,v])=>/^\d{14}$/.test(k)&&typeof v==="string")};
 }
-return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});

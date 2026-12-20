@@ -61,3 +61,14 @@ test("Radar: comparação por mês comum, raiz, CNPJ válido e estornos",()=>{
  assert.deepEqual(C.commonSuppliers([p,q],[2]),{common:[],rows:[]});
  assert.equal(C.supplierMonth([r(a,1),{...r(b,2),orgao:"CÂMARA"}],"Prefeitura","exact").length,1);
 });
+test("Raio-X: número exato, órgãos e credores separados, estorno e datas inválidas",()=>{
+ const x={ano:2026,mesNum:1,orgao:"PREFEITURA",fornecedorId:"10558895000138",fornecedor:"Empresa",empenho:"001",data:"02/01/2026"};
+ const ev=(evento,valor,more={})=>({...x,evento,valor,...more});
+ const rows=[ev("Empenhado",100),ev("Reforço",20),ev("Anulação",10),ev("Valor Liquidado",85,{data:"30/02/2026"}),ev("Valor Pago",80,{data:"2026-01-03"}),ev("Valor Pago",-5),ev("Valor Pago",99,{orgao:"CÂMARA"}),ev("Valor Pago",99,{fornecedorId:"11222333000181"}),ev("Valor Pago",999,{empenho:"1"}),ev("Valor Pago",999,{ano:2025})];
+ const groups=C.commitmentLedger(rows,2026,"001");assert.equal(groups.length,3);const g=groups.find(z=>z.org==="PREFEITURA"&&z.id===x.fornecedorId);assert.equal(g.net,11000);assert.equal(g.liq,8500);assert.equal(g.paid,7500);assert.equal(g.events.at(-1).iso,null);assert.equal(g.events.length,6);assert.equal(C.commitmentLedger(rows,2026,"1")[0].paid,99900);assert.throws(()=>C.commitmentLedger(rows,2026,""));
+});
+test("Evolução de CNPJs: mesmos meses, presença positiva, estornos e participação",()=>{
+ const a="10558895000138",b="10558895001100",c="11222333000181",d="00474973000162";const r=(id,v,m=1,org="PREFEITURA")=>({fornecedorId:id,fornecedor:id,evento:"Valor Pago",valor:v,mesNum:m,orgao:org});
+ const first=[r(a,100),r(a,-100),r(c,100),r(d,30,2),r(a,999,3,"CÂMARA")],second=[r(b,200),r(c,-10),r(d,50,3),r("CPF - PESSOA FÍSICA - "+c,999)];const s=C.samePeriodSupplierChanges(first,second,"Prefeitura","root");
+ assert.deepEqual(s.common,[1]);assert.deepEqual(s.coverage,[[1,2],[1,3]]);assert.deepEqual(s.gross,[20000,20000]);const z=s.rows.find(x=>x.id==="10558895");assert.equal(z.kind,"Nos dois períodos");assert.equal(z.periods[0].cents,0);assert.equal(z.difference,20000);assert.deepEqual(z.share,[50,100]);assert.equal(s.rows.find(x=>x.id==="11222333").kind,"Somente no primeiro");assert.equal(C.samePeriodSupplierChanges(first,second,"Câmara").rows.length,0);
+});

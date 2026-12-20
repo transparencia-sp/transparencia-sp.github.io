@@ -39,7 +39,7 @@ function build(p,digest){
   page=[];y=top;fill(0,0,W,6,theme.teal);txt(M,23,"TRANSPARÊNCIA SP",10,true,theme.teal);const brand=clipOne(p.municipality+" | "+p.scope,usable-150,9);txt(W-M-measure(brand,9),25,brand,9,false,theme.muted);rule(M,45,usable);
  }
  const ensure=h=>{if(y+h>bottom)newPage()};
- const heading=(s)=>{ensure(43);y+=13;txt(M,y,s,14,true,theme.navy);y+=21;rule(M,y,usable,theme.line);y+=10};
+ const heading=(s)=>{ensure(59);y+=13;txt(M,y,s,14,true,theme.navy);y+=21;rule(M,y,usable,theme.line);y+=10};
  const para=(s,size=10.5,b=false,c=theme.ink,indent=0)=>{const lines=wrap(s,usable-indent,size,b);for(const l of lines){ensure(size+4);txt(M+indent,y,l,size,b,c);y+=size+4}y+=5};
  const subheading=s=>{const ls=wrap(s,usable,11,true);ensure(Math.min(40,ls.length*15)+20);for(const l of ls){ensure(16);txt(M,y,l,11,true,theme.navy);y+=15}y+=5};
  function table(t){
@@ -71,6 +71,22 @@ function build(p,digest){
    }
   }y+=12
  }
+ function chart(c){
+  if(!c||!Array.isArray(c.rows)||!c.rows.length||c.rows.some(r=>r.value!==null&&!Number.isFinite(r.value)))return;
+  const rows=c.rows.slice(0,12),max=Math.max(1,...rows.map(r=>Math.abs(r.value||0))),mixed=rows.some(r=>r.value<0),labelW=usable*.37,valueW=usable*.24,barW=usable-labelW-valueW-16,axis=M+labelW+8+(mixed?barW/2:0),fmt=v=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v);
+  subheading(c.title);
+  for(const r of rows){
+   const labels=wrap(r.label,labelW-6,9.2),val=r.value===null?"Indisponível":fmt(r.value),ls=wrap(val,valueW,9.2,true),height=Math.max(22,labels.length*12+8,ls.length*12+8);
+   if(y+height>bottom){newPage();subheading(c.title+" (continuação)")}
+   const t=y+4;for(let i=0;i<labels.length;i++)txt(M,t+i*12,labels[i],9.2);
+   fill(M+labelW+8,t+3,barW,10,theme.light);
+   if(r.value!==null){const w=Math.abs(r.value)/max*barW*(mixed?.5:1);if(w>0)fill(r.value<0?axis-w:axis,t+3,w,10,r.value<0?[.69,.35,.16]:theme.teal)}
+   if(mixed)fill(axis-.4,t+1,.8,14,theme.muted);
+   for(let i=0;i<ls.length;i++)txt(W-M-measure(ls[i],9.2,true),t+i*12,ls[i],9.2,true);
+   y+=height;rule(M,y,usable)
+  }
+  y+=10;para("Valores nominais em reais; escala proporcional ao maior valor absoluto do gráfico. Valores negativos preservados.",8.5,false,theme.muted);
+ }
  newPage();
  const title=String(p.scope||"Relatório documental");for(const l of wrap(title,usable,23,true)){ensure(30);txt(M,y,l,23,true,theme.navy);y+=28}y+=6;
  para(p.municipality+" - Relatório documental",13,true,theme.teal);
@@ -86,6 +102,7 @@ function build(p,digest){
  }
  heading("Parâmetros e escopo");for(const [k,v] of Object.entries(p.globalFilters||{}))para(k+": "+v,10);
  if(p.controls?.length){subheading("Controles da consulta");for(const c of p.controls)para(c.label+": "+c.value,9.5)}
+ if(p.charts?.length){heading("Gráficos de pagamentos");for(const c of p.charts)chart(c)}
  if(p.lines.length||p.tables.length){heading("Resultados da consulta");for(const l of p.lines)para(l);for(const t of p.tables)table(t)}
  heading("Metodologia e limitações");for(const n of p.notes)para("• "+n,10);
  heading("Fontes e referências");for(const s of p.sources)para(s,9,false,theme.teal);

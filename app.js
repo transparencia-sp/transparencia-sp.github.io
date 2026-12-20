@@ -1,9 +1,9 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.10.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.11.0-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
-let publication=null,publicationError=null,localBusy=false;
+let publication=null,publicationError=null,localBusy=false,openDocumentaryReport=null;
 let tab="painel",db,compareReal=false,renderToken=0,selectedYear=null,yearChangeToken=0;
 function idbOpen(){return new Promise((res,rej)=>{let r=indexedDB.open(DBN,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function idbGet(){let d=await idbOpen();return new Promise((res,rej)=>{let r=d.transaction(STORE).objectStore(STORE).get(KEY);r.onsuccess=()=>{d.close();res(r.result)};r.onerror=()=>{d.close();rej(r.error)}})}
@@ -115,9 +115,10 @@ function showPaymentDetails(key){
   $("#paymentDetailTitle").textContent=group.nome;
   const aliasHtml=aliases.length?aliases.map(esc).join(" · "):"—";
   const annualRows=annual.map(z=>`<tr><td>${z.y}</td><td class="num">${brl(z.net)}</td><td class="num">${brl(z.liq)}</td><td class="num">${brl(z.paid)}</td><td class="num">${z.commitments.toLocaleString("pt-BR")}</td><td class="num">${z.payments.toLocaleString("pt-BR")}</td></tr>`).join("");
-  const summaryRows=commitments.map(z=>`<tr><td>${esc(z.id)}</td><td>${z.count.toLocaleString("pt-BR")}</td><td class="num">${brl(z.v)}</td><td>${commitmentLink(z.id,y,"Abrir TCESP")}</td></tr>`).join("");
+  const summaryRows=commitments.map(z=>`<tr><td>${esc(z.id)}</td><td>${z.count.toLocaleString("pt-BR")}</td><td class="num">${brl(z.v)}</td><td><button type="button" class="audit-link" data-open-commitment="${esc(z.id)}">Ver ciclo completo</button> · ${commitmentLink(z.id,y,"Abrir TCESP")}</td></tr>`).join("");
   const paymentRows=payments.map(x=>`<tr><td>${esc(x.data||"—")}</td><td>${esc(x.mes||MONTHS[x.mesNum]||"—")}</td><td>${esc(x.empenho||"—")}</td><td>${esc(x.orgao||"—")}</td><td class="num">${brl(x.valor)}</td></tr>`).join("");
   $("#paymentDetailBody").innerHTML=`<div class="payment-detail"><p class="detail-context"><strong>${esc(displaySupplierId(group.id||key))}</strong> • ${esc(period)}.</p><section class="dossier-identity"><small>Nomes encontrados para a mesma identificação na base</small><strong>${aliasHtml}</strong></section><div class="detail-metrics dossier-metrics">${[["Pago no período",brl(e["Valor Pago"])],["Pago no histórico",brl(historicalPaid)],["Empenho líquido histórico",brl(historicalNet)],["Exercícios ativos",annual.length.toLocaleString("pt-BR")],["Empenhos no histórico",historicalCommitments.toLocaleString("pt-BR")],["Pagamentos no histórico",historicalPayments.toLocaleString("pt-BR")]].map(z=>`<div class="detail-metric"><small>${z[0]}</small><strong>${z[1]}</strong></div>`).join("")}</div><section class="detail-section"><h3>Histórico por exercício</h3><p>Consolidação pelo identificador do credor; alterações de grafia permanecem agrupadas.</p><div class="detail-tablewrap"><table class="detail-table"><thead><tr><th>Ano</th><th>Emp. líquido</th><th>Liquidado</th><th>Pago</th><th>Empenhos</th><th>Pagamentos</th></tr></thead><tbody>${annualRows||'<tr><td colspan="6">Sem histórico.</td></tr>'}</tbody></table></div></section><section class="detail-section"><h3>Resumo dos pagamentos por empenho — período selecionado</h3><p>${commitments.length.toLocaleString("pt-BR")} empenhos e ${payments.length.toLocaleString("pt-BR")} lançamentos de pagamento.</p><div class="detail-tablewrap"><table class="detail-table"><thead><tr><th>Nº do empenho</th><th>Lançamentos</th><th>Total pago</th><th>Consulta</th></tr></thead><tbody>${summaryRows||'<tr><td colspan="4">Nenhum pagamento no período.</td></tr>'}</tbody></table></div></section><section class="detail-section"><h3>Lançamentos do período</h3><p>Relação individual para cotejo com a base do TCESP.</p><div class="detail-tablewrap"><table class="detail-table"><thead><tr><th>Data</th><th>Mês</th><th>Nº do empenho</th><th>Órgão</th><th>Valor pago</th></tr></thead><tbody>${paymentRows||'<tr><td colspan="5">Nenhum pagamento no período.</td></tr>'}</tbody></table></div></section><p class="detail-note">A ficha consolida os registros disponíveis no painel pelo identificador do credor. Ela não informa, por si, objeto contratado, modalidade de licitação, número do contrato ou regularidade do pagamento.</p></div>`;
+  $("#paymentDetailBody").querySelectorAll("[data-open-commitment]").forEach(b=>b.onclick=()=>{const value=b.dataset.openCommitment;$("#paymentDialog").close();selectTab("auditoria");openCommitment(value)});
   let dlg=$("#paymentDialog");if(typeof dlg.showModal==="function"){if(!dlg.open)dlg.showModal()}else dlg.setAttribute("open","")
 }
 function renderPanel(view){
@@ -437,9 +438,45 @@ function audit(){
   <section class="audit-section card"><h3>Matriz de evidências para confirmação</h3><p>O painel separa o que pode ser calculado dos lançamentos daquilo que exige documento externo. Isso reduz conclusões indevidas a partir de um sinal estatístico.</p><div class="audit-tablewrap"><table class="audit-table"><thead><tr><th>Sinal</th><th>Documento necessário</th><th>Objetivo da conferência</th></tr></thead><tbody>${evidenceRows}</tbody></table></div></section>
   <section class="audit-section card"><h3>Limitações: preço unitário e rastreamento do recurso</h3><p>Com os campos disponíveis nesta base não é possível testar de forma robusta preço unitário, quantidade, sobrepreço ou vincular uma receita específica a um pagamento específico. Para isso são necessários itens/quantidades dos processos de contratação e a fonte/destinação do empenho, além de extratos de conta vinculada quando houver.</p></section>`;
   const chronological=TCESPData.stageTimeline(d),integrityRows=chronological.slice(0,100);
-  const rows=integrityRows.map(z=>`<tr><td>${esc(z.org)}</td><td>${esc(z.emp)}</td><td><button class="audit-link" type="button" data-dossier-key="${esc(z.id)}">${esc(z.name)}</button></td><td>${esc(z.firstEmp||"—")}</td><td>${esc(z.firstLiq||"—")}</td><td>${esc(z.firstPaid||"—")}</td><td>${brl(z.net/100)}</td><td>${brl(z.liq/100)}</td><td>${brl(z.paid/100)}</td><td>${esc(z.flags.join(" · "))}</td></tr>`).join("");
+  const rows=integrityRows.map(z=>`<tr><td>${esc(z.org)}</td><td><button type="button" class="audit-link" data-open-commitment="${esc(z.emp)}">${esc(z.emp)}</button></td><td><button class="audit-link" type="button" data-dossier-key="${esc(z.id)}">${esc(z.name)}</button></td><td>${esc(z.firstEmp||"—")}</td><td>${esc(z.firstLiq||"—")}</td><td>${esc(z.firstPaid||"—")}</td><td>${brl(z.net/100)}</td><td>${brl(z.liq/100)}</td><td>${brl(z.paid/100)}</td><td>${esc(z.flags.join(" · "))}</td></tr>`).join("");
   $("#auditSec").insertAdjacentHTML("beforeend",`<section class="card audit-section"><h3>Ciclo da despesa — cotejo cronológico e financeiro</h3><p>${chronological.length} agrupamento(s) para conferência; exibidos até 100. Agrupamento pelo exercício, órgão, empenho e identificador do credor. Datas são as registradas na fonte, não a data de apresentação de documentos. Ausência de liquidação na base consultada não comprova ausência de liquidação real; saldos de outros exercícios, estornos, lacunas e correções podem explicar diferenças.</p><div class="audit-tablewrap"><table><thead><tr><th>Órgão</th><th>Empenho</th><th>Credor</th><th>Primeiro empenho positivo datado</th><th>Primeira liquidação positiva datada</th><th>Primeiro pagamento positivo datado</th><th>Empenho líquido</th><th>Liquidado</th><th>Pago</th><th>Sinal documental</th></tr></thead><tbody>${rows}</tbody></table></div>${!chronological.length?"<p>Nenhum sinal identificado no recorte carregado.</p>":""}<p>Verifique a nota de empenho, documentos da liquidação, ordem de pagamento e, se aplicável, restos a pagar.</p></section>`);
   $("#auditSec").querySelectorAll("[data-dossier-key]").forEach(b=>b.addEventListener("click",()=>showPaymentDetails(b.dataset.dossierKey)));
+  mountCommitmentViewer(y,org,d);
+  $("#auditSec").querySelectorAll("[data-open-commitment]").forEach(b=>b.onclick=()=>openCommitment(b.dataset.openCommitment));
+
+}
+function openCommitment(number){
+ const root=$("#commitmentViewer");if(!root)return;const field=root.querySelector("input[name=number]");field.value=number;root.querySelector("form").requestSubmit();root.scrollIntoView({block:"start"});
+}
+function mountCommitmentViewer(year,org,rows){
+ const host=document.createElement("section");host.id="commitmentViewer";host.className="card audit-section";
+ host.innerHTML='<h3>Raio-X do empenho</h3><p>Informe o número tal como aparece na fonte. A consulta abrange todo o exercício carregado e respeita o filtro de órgão; não junta empenhos de órgãos ou credores diferentes.</p><form style="display:flex;flex-wrap:wrap;gap:8px;align-items:end"><label>Número exato do empenho <input name="number" required maxlength="80" placeholder="Ex.: 1234-2026"></label><button type="submit">Consultar ciclo do empenho</button></form><p role="status" data-commitment-status>Nenhuma consulta realizada.</p><div data-commitment-result></div>';
+ $("#auditSec .audit-hero").after(host);const form=host.querySelector("form"),out=host.querySelector("[data-commitment-result]"),status=host.querySelector("[data-commitment-status]");
+ const add=(tag,text,parent)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);parent.append(e);return e};
+ const cov=[...new Set(rows.map(r=>+r.mesNum).filter(m=>m>=1&&m<=12))].sort((a,b)=>a-b),money=v=>brl(v/100);
+ const publicId=id=>TCESPData.companyId(id)||"Identificador não empresarial / omitido";
+ const localMonths=cov.filter(m=>db._localEdits?.[TCESPData.key(year,m)]||db.apiUpdates?.[TCESPData.key(year,m)]);
+ form.oninput=()=>{out.replaceChildren();status.textContent="Número alterado. Execute a consulta."};
+ form.onsubmit=e=>{e.preventDefault();out.replaceChildren();const number=form.elements.number.value.trim();try{
+  const groups=TCESPData.commitmentLedger(rows,year,number);if(!groups.length){status.textContent="Nenhum lançamento localizado para o número exato na base carregada.";return}
+  status.textContent=groups.length+" agrupamento(s) por órgão e credor; "+groups.reduce((n,g)=>n+g.events.length,0)+" lançamento(s).";
+  add("h3","Empenho "+number+" — "+year,out);add("p","Órgão: "+org+" | Meses com registros do órgão: "+coverageLabel(cov)+" ("+cov.length+"/12). "+(localMonths.length?"Há atualização/importação local em "+coverageLabel(localMonths)+". ":"")+"Dados disponíveis neste aparelho; valores e datas conforme registrados. Lacunas não significam ausência de movimentação.",out);
+  if(groups.length>1)add("p","O número aparece em mais de um agrupamento. Não consolide os totais sem confirmar a identidade documental.",out);
+  const toolbar=add("div",null,out);toolbar.className="report-dossier-tools";
+  const report=add("button","Gerar PDF / JSON deste empenho",toolbar);report.type="button";report.onclick=()=>openDocumentaryReport?.(out,"Ciclo do empenho "+number+" — "+year,true);
+  const c=add("button","Baixar todos os lançamentos (CSV)",toolbar);c.type="button";c.dataset.commitmentCsv="";
+  c.onclick=()=>{const lines=[["Exercício","Empenho","Grupo","Órgão","Credor(es)","CNPJ (se válido)","Competência","Data registrada","Evento","Valor (R$)"]];groups.forEach((g,i)=>g.events.forEach(x=>lines.push([year,number,i+1,g.org,g.names.join(" / "),TCESPData.companyId(g.id),TCESPData.key(year,x.month),x.date,x.event,(x.cents/100).toFixed(2).replace(".",",")])));download("empenho-"+year+"-"+number.replace(/[^a-z0-9-]/gi,"_")+".csv","\ufeff"+lines.map(r=>r.map(csvQuote).join(";")).join("\n"),"text/csv;charset=utf-8")};
+  groups.forEach((g,i)=>{
+   add("h4","Grupo "+(i+1)+" — "+g.org+" | "+g.names.join(" / "),out);add("p","Identificação: "+publicId(g.id),out);
+   const wrap=add("div",null,out);wrap.className="audit-tablewrap";
+   const summary=add("table",null,wrap);summary.dataset.commitmentSummary="";add("caption","Resumo financeiro — grupo "+(i+1),summary);const th=add("tr",null,add("thead",null,summary));for(const k of ["Empenhado","Reforço","Anulação","Empenho líquido","Liquidado","Pago"])add("th",k,th);const tr=add("tr",null,add("tbody",null,summary));for(const z of [g.emp,g.reinforcement,g.cancellation,g.net,g.liq,g.paid])add("td",money(z),tr);
+   add("p","Saldo empenho − liquidação: "+money(g.net-g.liq)+" | Saldo liquidação − pagamento: "+money(g.liq-g.paid)+". Saldos contábeis localizados, não exigibilidade do crédito.",out);
+   const table=add("table",null,wrap);table.dataset.commitmentEvents="";add("caption","Lançamentos — grupo "+(i+1),table);const h=add("tr",null,add("thead",null,table));for(const k of ["Competência","Data informada","Evento","Valor"])add("th",k,h);const body=add("tbody",null,table);
+   for(const x of g.events){const tr=add("tr",null,body);for(const v of [TCESPData.key(year,x.month),x.date?x.date+(x.iso?"":" (não validada)"):"Não informada",x.event,money(x.cents)])add("td",v,tr)}
+  });
+  add("p","Empenho líquido = empenhado + reforços − anulações conforme sinais da fonte. Liquidações e pagamentos incluem valores negativos. Eventos com datas válidas são ordenados cronologicamente; demais ficam ao final. Registros duplicados são preservados. Datas de registro não são necessariamente datas de apresentação documental. Confira nota de empenho, nota fiscal/atesto e ordem de pagamento.",out);
+  const a=add("a","Consultar despesas na fonte TCESP",out);a.href=tceExpenseUrl(year);a.target="_blank";a.rel="noopener noreferrer";
+ }catch(err){status.textContent="Consulta indisponível: "+err.message;out.replaceChildren()}};
 }
 function yearTotals(y){let d=db.despesas.filter(x=>x.ano==y&&orgMatch(x.orgao,$("#orgao").value)),r=db.receitas.filter(x=>x.ano==y),e=evSums(d);return {y,rec:r.reduce((a,x)=>a+n(x.valor),0),emp:n(e.Empenhado),net:net(e),liq:n(e["Valor Liquidado"]),paid:n(e["Valor Pago"]),dr:d.length,rr:r.length}}
 const IPCA={2014:6.41,2015:10.67,2016:6.29,2017:2.95,2018:3.75,2019:4.31,2020:4.52,2021:10.06,2022:5.79,2023:4.62,2024:4.83,2025:4.26};
@@ -1172,7 +1209,7 @@ function loadPncpSnapshot(source="pncp"){
    tables.push({caption:clean(t.caption?.innerText||block?.querySelector("h2,h3,h4")?.innerText||"Tabela "+(tables.length+1)),rows});
   }
   // Capture narrative text in document order without duplicating table data or hidden controls.
-  const lines=[],metrics=[];
+  const lines=[],metrics=[],charts=[];
   const tags=new Set(["H1","H2","H3","H4","H5","P","SMALL","DT","DD","LI"]);
   const skip="table,form,button,select,input,textarea,canvas,svg,[hidden],.table-controls";
   const walk=e=>{
@@ -1187,12 +1224,22 @@ function loadPncpSnapshot(source="pncp"){
    lines.push(clean($("#coverageNotice").innerText));if(!$("#financialSummary").hidden)for(const c of $("#cards").querySelectorAll(".metric"))metrics.push({label:clean(c.querySelector("small")?.textContent),value:clean(c.querySelector("strong")?.textContent)});
   }
   walk(target);
+  if(!dossier&&tab==="painel"){
+   const {d,ctx}=currentViewData(),cov=currentCoverage(),months=Array.from({length:12},(_,i)=>i+1).filter(m=>!+$("#mes").value||m===+$("#mes").value);
+   if(cov.d.length&&ctx.kind!=="empty"){
+    const monthly=monthlyValues(d,months,"paid");
+    charts.push({title:"Pagamentos líquidos por competência",rows:months.map((m,i)=>({label:MONTHS[m],value:cov.d.includes(m)?monthly[i]:null}))});
+    const ranked=ctx.kind==="supplier"?paymentGroupsByCommitment(d).map(g=>({label:g.id,value:g.v})):supplierGroups(d).map(g=>({label:g.nome,value:n(g.e["Valor Pago"])}));
+    const top=ranked.filter(x=>x.value>0).sort((a,b)=>b.value-a.value).slice(0,8);
+    if(top.length)charts.push({title:ctx.kind==="supplier"?"Maiores empenhos por pagamento líquido positivo":top.length+" maiores credores por pagamento líquido positivo",rows:top});
+   }
+  }
   const selectLabel=id=>{const e=document.getElementById(id);return clean(e?.selectedOptions?.[0]?.textContent||e?.value||"Não informado")};
   const q=document.getElementById("q");
   const globalFilters={exercicio:selectLabel("ano"),mes:selectLabel("mes"),orgao:selectLabel("orgao"),pesquisa:clean(q?.value||"")||"Sem texto"};
-  const notes=["Reprodução local do conteúdo textual e tabular; nas tabelas principais do TCESP inclui todos os registros do recorte, independentemente da paginação (limite de 60 mil células). Outras consultas podem mostrar apenas a página atual; gráficos não são incluídos. O PDF direto usa fontes PDF padrão e representa caracteres não suportados por códigos Unicode; o anexo JSON preserva o texto original.","Os controles registram o estado atual da interface e podem não corresponder à última consulta externa executada; cotejar com os parâmetros e fontes exibidos nos resultados.","Valores e registros refletem a base disponível neste aparelho no momento da geração, inclusive eventuais importações locais. Ausência de registro não comprova inexistência do fato.","O relatório não é certidão oficial, auditoria, assinatura digital ou prova de autenticidade dos dados de origem.","O SHA-256 refere-se aos bytes UTF-8 do anexo JSON gerado conjuntamente, não aos bytes do PDF nem à integralidade da base oficial."];
+  const notes=["Reprodução local do conteúdo textual e tabular; nas tabelas principais do TCESP inclui todos os registros do recorte, independentemente da paginação (limite de 60 mil células). Outras consultas podem mostrar apenas a página atual. A visão geral inclui gráficos de pagamentos por competência e ranking positivo; os demais gráficos do painel não são reproduzidos. O PDF direto usa fontes PDF padrão e representa caracteres não suportados por códigos Unicode; o anexo JSON preserva o texto original.","Os controles registram o estado atual da interface e podem não corresponder à última consulta externa executada; cotejar com os parâmetros e fontes exibidos nos resultados.","Valores e registros refletem a base disponível neste aparelho no momento da geração, inclusive eventuais importações locais. Ausência de registro não comprova inexistência do fato.","O relatório não é certidão oficial, auditoria, assinatura digital ou prova de autenticidade dos dados de origem.","O SHA-256 refere-se aos bytes UTF-8 do anexo JSON gerado conjuntamente, não aos bytes do PDF nem à integralidade da base oficial."];
   if(["pncp","precos","cruzar","emendas","eleitoral","pergunte"].includes(tab)&&!dossier)notes.push("Os filtros globais do TCESP são registrados apenas como contexto; a consulta desta aba possui parâmetros próprios.");
-  return {schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:CITY.id,scope:label,portal:"https://transparencia-sp.github.io/",globalFilters,controls,notes,metrics,lines,tables,sources:[...sourceSet].sort()};
+  return {schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:CITY.id,scope:label,portal:"https://transparencia-sp.github.io/",globalFilters,controls,notes,metrics,charts,lines,tables,sources:[...sourceSet].sort()};
  }
  async function openReport(target,label,dossier=false){
   let pop;
@@ -1228,6 +1275,7 @@ function loadPncpSnapshot(source="pncp"){
    add(doc,body,"h2","Parâmetros e escopo");
    for(const [k,v] of Object.entries(p.globalFilters))add(doc,body,"p",k+": "+v);
    if(p.controls.length){add(doc,body,"h3","Controles exibidos na seção");for(const x of p.controls)add(doc,body,"p",x.label+": "+x.value)}
+   if(p.charts.length){add(doc,body,"h2","Gráficos de pagamentos");for(const c of p.charts){add(doc,body,"h3",c.title);const chart=add(doc,body,"div");chart.style.cssText="margin:8px 0 16px;break-inside:avoid";const max=Math.max(1,...c.rows.map(r=>Math.abs(r.value||0))),mixed=c.rows.some(r=>r.value<0);for(const r of c.rows){const row=add(doc,chart,"div");row.style.cssText="display:grid;grid-template-columns:minmax(90px,2fr) minmax(64px,3fr) minmax(100px,1fr);align-items:center;gap:8px;margin:5px 0;font-size:11px";add(doc,row,"span",r.label).style.overflowWrap="anywhere";const track=add(doc,row,"div");track.style.cssText="height:12px;background:#edf2f3;position:relative";if(r.value!==null){const bar=add(doc,track,"div");const portion=Math.abs(r.value)/max*(mixed?50:100);bar.style.cssText="position:absolute;top:0;bottom:0;width:"+portion+"%;left:"+(mixed?(r.value<0?50-portion:50):0)+"%;background:"+(r.value<0?"#ba6b37":"#096a70")}add(doc,row,"strong",r.value===null?"Indisponível":brl(r.value)).style.textAlign="right"}}}
    add(doc,body,"h2","Metodologia e limitações");const ul=add(doc,body,"ul");for(const n of p.notes)add(doc,ul,"li",n);
    add(doc,body,"h2","Conteúdo da consulta");for(const n of p.lines)add(doc,body,"p",n);
    for(const t of p.tables){add(doc,body,"h3",t.caption);const table=add(doc,body,"table"),thead=add(doc,table,"thead"),tbody=add(doc,table,"tbody");let dataSeen=false;
@@ -1240,6 +1288,7 @@ function loadPncpSnapshot(source="pncp"){
    print.disabled=false;save.disabled=false;reportMessage("Relatório gerado em uma nova aba.",target);
   }catch(e){const msg="Não foi possível gerar o relatório: "+e.message;reportMessage(msg,target);if(pop&&!pop.closed)pop.document.body.textContent=msg}
  }
+ openDocumentaryReport=openReport;
  launch.onclick=()=>{if($("#ano").disabled||$("#crossSec form button[type=submit]")?.disabled&&tab==="cruzar"||$("#pncpSec form button[type=submit]")?.disabled&&tab==="pncp"){alert("Aguarde o término da consulta antes de gerar o relatório.");return}const target=document.getElementById(sectionByTab[tab]);if(!target||target.hidden){alert("Abra uma seção do painel antes de gerar o relatório.");return}if(["despesas","receitas","gastos"].includes(tab)){clearTimeout(searchTimer);render()}openReport(target,document.querySelector("nav button.active")?.textContent||tab)};
  const original=showPaymentDetails;
  showPaymentDetails=function(key){original.apply(this,arguments);const body=document.querySelector("#paymentDetailBody .payment-detail");if(!body)return;const holder=document.createElement("div");holder.className="report-dossier-tools";body.prepend(holder);button(document,holder,"Gerar relatório da ficha",()=>openReport(body,"Ficha do credor: "+clean(document.querySelector("#paymentDetailTitle")?.textContent),true))};
@@ -1548,4 +1597,45 @@ function loadPncpSnapshot(source="pncp"){
   finally{busy=false;controls.forEach(x=>x.disabled=false)}
  };
  const old=compareYears;compareYears=function(){old.apply(this,arguments);$("#compareSec").append(host)};
+})();
+
+/* Movement of corporate creditors across equal calendar months, using the local/loaded historical base. */
+(function(){
+ const host=document.createElement("section");host.id="supplierEvolution";host.className="card operational-card";
+ host.innerHTML='<h2>Movimentação de credores entre exercícios</h2><p>Encontre aumentos, reduções e credores com pagamentos positivos em apenas um dos períodos. Compara os mesmos meses com registros do órgão nos dois anos. A identificação é feita exclusivamente por CNPJ válido.</p><form class="peer-controls"><label>Exercício inicial <select name="first"></select></label><label>Exercício final <select name="second"></select></label><label>Órgão <select name="org"><option>Prefeitura</option><option>Todos</option><option>Câmara</option></select></label><label>Identificação <select name="mode"><option value="exact">CNPJ completo</option><option value="root">Raiz (matriz e filiais)</option></select></label><button type="submit">Analisar mudanças entre exercícios</button></form><p role="status" data-evolution-status>Nenhuma comparação realizada.</p><div data-evolution-result></div>';
+ const form=host.querySelector("form"),status=host.querySelector("[data-evolution-status]"),out=host.querySelector("[data-evolution-result]"),add=(tag,t,parent)=>{const e=document.createElement(tag);if(t!=null)e.textContent=String(t);parent.append(e);return e};
+ let busy=false,initialized=false;
+ function years(){if(initialized||busy)return;const list=[...new Set(db.exercicios)].filter(Number.isInteger).sort((a,b)=>b-a);if(!list.length)return;for(const x of [form.elements.first,form.elements.second])for(const y of list)x.add(new Option(String(y),String(y)));form.elements.first.value=String(list[1]||list[0]);form.elements.second.value=String(list[0]);initialized=true}
+ form.onchange=()=>{if(!busy){out.replaceChildren();status.textContent="Parâmetros alterados; execute nova comparação."}};
+ form.onsubmit=async e=>{
+  e.preventDefault();if(busy||localBusy||$("#ano").disabled){status.textContent="Aguarde a consulta em andamento.";return}
+  out.replaceChildren();const first=+form.elements.first.value,second=+form.elements.second.value,org=form.elements.org.value,mode=form.elements.mode.value;
+  if(first>=second){status.textContent="Escolha o exercício inicial anterior ao final.";return}
+  busy=localBusy=true;const locked=[...form.elements,$("#ano"),$("#yearBtn"),$("#apiBtn")],states=locked.map(x=>x.disabled);locked.forEach(x=>x.disabled=true);
+  try{
+   status.textContent="Carregando as bases históricas disponíveis…";await ensureYearLoaded(first);await ensureYearLoaded(second);
+   const r=TCESPData.samePeriodSupplierChanges(db.despesas.filter(x=>+x.ano===first),db.despesas.filter(x=>+x.ano===second),org,mode),money=v=>brl(v/100),percent=v=>v===null?"—":v.toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:2})+"%";
+   const local=[first,second].map(y=>r.common.filter(m=>db._localEdits?.[TCESPData.key(y,m)]||db.apiUpdates?.[TCESPData.key(y,m)]));
+   add("h3","Credores — "+first+" × "+second+" · "+org,out);
+   add("p","Cobertura do órgão: "+first+" ("+coverageLabel(r.coverage[0])+") · "+second+" ("+coverageLabel(r.coverage[1])+").",out);
+   add("p",r.common.length?"Recorte comum: "+coverageLabel(r.common)+" ("+r.common.length+"/12).":"Sem meses em comum; comparação indisponível.",out);
+   if(!r.common.length){status.textContent="Não há competências comuns carregadas.";return}
+   add("p","Total de pagamentos positivos a CNPJs válidos: "+first+" "+money(r.gross[0])+" | "+second+" "+money(r.gross[1])+". Participação calculada sobre esses totais positivos, sem estornos; valores líquidos e diferenças abaixo incluem estornos.",out);
+   add("p","Registros carregados no aparelho (base histórica, arquivos publicados e eventuais importações). Marcas de atualização local no recorte: "+first+" — "+coverageLabel(local[0])+"; "+second+" — "+coverageLabel(local[1])+". Não há verificação integral da procedência desta base local. Valores nominais sem IPCA.",out);
+   const counts=["Nos dois períodos","Somente no segundo","Somente no primeiro","Apenas valores não positivos"].map(k=>k+": "+r.rows.filter(z=>z.kind===k).length);add("p",counts.join(" · "),out);
+   const tools=add("div",null,out);tools.className="report-dossier-tools";
+   const json=add("button","Baixar análise integral (JSON)",tools);json.type="button";json.dataset.evolutionJson="";json.onclick=()=>download("evolucao-credores-"+first+"-"+second+".json",JSON.stringify({schema:1,portalVersion:APP_VERSION,generatedAt:new Date().toISOString(),municipality:CITY.id,query:{first,second,org,mode},localMonths:local,...r,notes:["Centavos inteiros; ausência de pagamentos positivos não comprova ausência de contratação. Mesmos meses com registros do órgão, não certificação de completude. Total positivo de CNPJs válidos é denominador da participação."]},null,2));
+   const csv=add("button","Baixar análise integral (CSV)",tools);csv.type="button";csv.dataset.evolutionCsv="";csv.onclick=()=>{const n=v=>(v/100).toFixed(2).replace(".",","),arr=[["CNPJ ou raiz","Credor(es)","Situação no recorte",first+" líquido (R$)",second+" líquido (R$)","Diferença (R$)",first+" participação nos positivos",second+" participação nos positivos"]];for(const z of r.rows)arr.push([z.id,z.names.join(" / "),z.kind,n(z.periods[0].cents),n(z.periods[1].cents),n(z.difference),percent(z.share[0]),percent(z.share[1])]);download("evolucao-credores-"+first+"-"+second+".csv","\ufeff"+arr.map(x=>x.map(csvQuote).join(";")).join("\n"),"text/csv;charset=utf-8")};
+   const report=add("button","Gerar PDF desta análise",tools);report.type="button";report.onclick=()=>openDocumentaryReport?.(out,"Movimentação de credores — "+first+" × "+second,true);
+   const filters=add("div",null,out);filters.className="report-dossier-tools";const label=add("label","Situação ",filters),filter=add("select",null,label);for(const k of ["Todos","Nos dois períodos","Somente no segundo","Somente no primeiro","Apenas valores não positivos"])filter.add(new Option(k,k));const sl=add("label","Ordenar por ",filters),sort=add("select",null,sl);for(const k of ["Maior diferença absoluta","Maiores aumentos","Maiores reduções","Maior valor final"])sort.add(new Option(k,k));const ql=add("label","Credor ou CNPJ ",filters),q=add("input",null,ql);q.type="search";const note=add("p","",out);
+   const wrap=add("div",null,out);wrap.className="audit-tablewrap";const table=add("table",null,wrap);table.dataset.evolutionTable="";add("caption","Mudanças de pagamentos por credor",table);
+   const h=add("tr",null,add("thead",null,table));for(const k of ["CNPJ / raiz","Credor(es)","Situação",first+" líquido",second+" líquido","Diferença",first+" participação",second+" participação"])add("th",k,h);const body=add("tbody",null,table);
+   const refresh=()=>{const term=TCESPData.supplierNameKey(q.value),digits=q.value.replace(/\D/g,""),data=r.rows.filter(z=>(filter.value==="Todos"||z.kind===filter.value)&&(!term||z.names.some(n=>TCESPData.supplierNameKey(n).includes(term))||digits&&z.id.includes(digits)));if(sort.value==="Maiores aumentos")data.sort((a,b)=>b.difference-a.difference);if(sort.value==="Maiores reduções")data.sort((a,b)=>a.difference-b.difference);if(sort.value==="Maior valor final")data.sort((a,b)=>b.periods[1].cents-a.periods[1].cents);note.textContent=data.length+" resultado(s) filtrado(s); exibindo até 100. CSV e JSON incluem os "+r.rows.length+" resultados do recorte.";body.replaceChildren();for(const z of data.slice(0,100)){const tr=add("tr",null,body);tr.dataset.evolutionId=z.id;for(const v of [z.id,z.names.join(" / "),z.kind,money(z.periods[0].cents),money(z.periods[1].cents),money(z.difference),percent(z.share[0]),percent(z.share[1])])add("td",v,tr)}};
+   q.oninput=filter.onchange=sort.onchange=refresh;refresh();
+   add("p","A classificação identifica somente presença de pagamento positivo no recorte. Não demonstra início ou fim de contrato, superfaturamento, favorecimento ou vínculo político. Confira períodos, procedimentos e documentos oficiais.",out);const a=add("a","Consultar despesas oficiais do TCESP",out);a.href=tceExpenseUrl(second);a.target="_blank";a.rel="noopener noreferrer";
+   status.textContent="Comparação concluída: "+r.common.length+" meses em comum · "+r.rows.length+" credores.";
+  }catch(err){out.replaceChildren();status.textContent="Comparação indisponível: "+err.message}
+  finally{busy=localBusy=false;locked.forEach((x,i)=>x.disabled=states[i]);if(tab==="comparar")render();else $("#status").textContent="base histórica permanente + atualizações locais/API • "+APP_VERSION}
+ };
+ const old=compareYears;compareYears=function(){old.apply(this,arguments);years();$("#compareSec").prepend(host)};
 })();
