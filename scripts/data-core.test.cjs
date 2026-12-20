@@ -86,3 +86,13 @@ test("Contratos PNCP: compara fornecedor e não CNPJ do comprador; informa cober
  const d={schema:1,city:"mendonca",code:"3529500",orgs:{},partitions:{a:{kind:"contratos",selector:buyer,start:"2026-01-01",end:"2026-03-31",count:2,rows:[row,{...row,numeroControlePNCP:buyer+"-2-2/2026",fornecedorCnpj:undefined}]}}};
  assert.deepEqual(C.supplierContracts(d,"mendonca",id),{total:2,identified:1,rows:[row]});assert.equal(C.supplierContracts(d,"mendonca",buyer).rows.length,0);
 });
+test("CSV investigativo: recorrência positiva, zero líquido, falta de pagamento e anos ausentes",()=>{
+ const a="MENDONCA",b="CAJAMAR";const r=(cityKey,year,month,event,cents)=>({cityKey,city:cityKey,year,month,event,cents});
+ const rows=[r(a,2026,1,"Valor Pago",10000),r(a,2026,1,"Valor Pago",-10000),r(b,2026,1,"Valor Pago",30000),r(b,2026,2,"Empenhado",900),r(a,2025,5,"Valor Pago",12000),r("SANTOS",2024,1,"Valor Pago",10)];
+ const q=C.supplierCsvActivity(rows,[a,b],2026);
+ assert.deepEqual(q.monthRows[0].cells,[{records:2,paymentCount:2,positiveCount:1,paid:0},{records:1,paymentCount:1,positiveCount:1,paid:30000}]);
+ assert.equal(q.monthRows[1].cells[0],null);assert.equal(q.monthRows[1].cells[1].paid,null);
+ assert.deepEqual(q.coincident,[{month:1,cities:[a,b]}]);assert.equal(q.cities[0].positiveMonths,1);assert.equal(q.cities[1].recordMonths,2);
+ assert.deepEqual(q.annualRows.map(x=>[x.year,...x.cells.map(c=>c?.paid??null)]),[[2024,null,null],[2025,12000,null],[2026,0,30000]]);
+ assert.throws(()=>C.supplierCsvActivity(rows,[a,a],2026));assert.throws(()=>C.supplierCsvActivity(rows,[a],2026));
+});

@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.12.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.13.0-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -1241,13 +1241,13 @@ function loadPncpSnapshot(source="pncp"){
   if(["pncp","precos","cruzar","emendas","eleitoral","pergunte"].includes(tab)&&!dossier)notes.push("Os filtros globais do TCESP são registrados apenas como contexto; a consulta desta aba possui parâmetros próprios.");
   return {schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:CITY.id,scope:label,portal:"https://transparencia-sp.github.io/",globalFilters,controls,notes,metrics,charts,lines,tables,sources:[...sourceSet].sort()};
  }
- async function openReport(target,label,dossier=false){
+ async function openReport(target,label,dossier=false,structured=null){
   let pop;
   try{
    reportMessage("",target);
-   const cellCount=!dossier&&["despesas","receitas","gastos"].includes(tab)?fullTableData().reduce((sum,r)=>sum+r.length,0):[...target.querySelectorAll("table")].filter(visible).reduce((sum,t)=>sum+[...t.rows].filter(visible).reduce((n,r)=>n+r.cells.length,0),0);
+   const cellCount=structured?structured.tables.reduce((sum,t)=>sum+t.rows.reduce((n,r)=>n+r.cells.length,0),0):!dossier&&["despesas","receitas","gastos"].includes(tab)?fullTableData().reduce((sum,r)=>sum+r.length,0):[...target.querySelectorAll("table")].filter(visible).reduce((sum,t)=>sum+[...t.rows].filter(visible).reduce((n,r)=>n+r.cells.length,0),0);
    if(cellCount>60000){reportMessage("Este recorte contém "+cellCount.toLocaleString("pt-BR")+" células, acima do limite de 60 mil por relatório. Selecione um mês ou restrinja a pesquisa e tente novamente. Para consultar o ano inteiro, utilize a exportação CSV da aba, quando disponível.",target);return}
-   const p=snapshot(target,label,dossier);
+   const p=structured||snapshot(target,label,dossier);
    const json=serialize(p),bytes=new TextEncoder().encode(json);
    if(bytes.length>12000000)throw Error("Relatório acima de 12 MB; reduza o recorte.");
    pop=window.open("","_blank");if(!pop){reportMessage("O navegador bloqueou a nova aba. Permita pop-ups deste portal e tente novamente.",target);return}
@@ -1440,6 +1440,16 @@ function loadPncpSnapshot(source="pncp"){
  const get=async(url,binary=false)=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);try{const r=await fetch(url,{signal:controller.signal,cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});if(!r.ok)throw Error("HTTP "+r.status);return binary?await r.arrayBuffer():await r.json()}finally{clearTimeout(timer)}};
  const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
  const br=c=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(c/100);
+ const reportTable=(caption,head,rows)=>({caption,rows:[head,...rows].map((row,i)=>({header:i===0,cells:row.map(text=>({text:String(text??"—"),span:1}))}))});
+ function crossReport(target,scope,params,metrics,charts,tables,sources,evidence,notes,lines=[]){
+  const payload={schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:"Municípios comparados",municipalityId:"cruzamento-fornecedores",scope,portal:"https://transparencia-sp.github.io/",globalFilters:params,controls:[],metrics,charts,tables,sources:[...new Set(sources)],evidence,lines,notes:[...notes,"Relatório documental independente; não é certidão, assinatura digital, conclusão de auditoria ou prova de irregularidade.","O SHA-256 identifica os bytes UTF-8 deste anexo JSON. Os hashes de origem documentam os arquivos analisados; não certificam a autenticidade externa."]};
+  openDocumentaryReport?.(target,scope,true,payload)
+ }
+ function renderReportTable(parent,model,attribute){
+  const wrap=add("div",null,parent);wrap.style.overflowX="auto";const t=add("table",null,wrap);if(attribute)t.setAttribute(attribute,"");const head=add("thead",null,t),body=add("tbody",null,t);
+  for(const row of model.rows){const tr=add("tr",null,row.header?head:body);for(const c of row.cells)add(row.header?"th":"td",c.text,tr)}
+  return t
+ }
  const amendmentCross=(function(){
  const box=host.querySelector("[data-cross-emendas]"),info=box.querySelector("[data-cross-em-status]"),output=box.querySelector("[data-cross-em-out]"),period=box.querySelector("[name=emPeriod]"),scope=box.querySelector("[name=emScope]"),loadButton=box.querySelector("[data-cross-em-load]");
  let context=null,snapshot=null,request=0;
@@ -1501,7 +1511,7 @@ function loadPncpSnapshot(source="pncp"){
   add("p","Consulta oficial de despesas por CNPJ, inclusive cidades que ainda não integram o portal. Empenhos e pagamentos são diferentes de contratos. A cobertura depende dos filtros e do que o TCESP publicou.",separate);
   const query=new URLSearchParams({nr_identificador_despesa:id,exercicio:"All",mes:"All",evento:"All",municipio:""});
   const source="https://transparencia.tce.sp.gov.br/despesas-fornecedor?"+query;
-  const allCsv="https://transparencia.tce.sp.gov.br/despesas-fornecedor/csv?"+new URLSearchParams({_format:"csv",...Object.fromEntries(query),order:"nr_empenho",page:"",sort:"desc"});
+  const allCsv="https://transparencia.tce.sp.gov.br/despesas-fornecedor/csv?"+new URLSearchParams({...Object.fromEntries(query),page:"",_format:"csv"});
   const links=add("div",null,separate);links.className="report-dossier-tools";
   externalLink("Abrir consulta oficial por CNPJ",source,links);
   const auto=add("button","Tentar importar dados estaduais automaticamente",links);auto.type="button";auto.dataset.locationsAuto="";
@@ -1518,23 +1528,43 @@ function loadPncpSnapshot(source="pncp"){
    const filter=add("div",null,csvOut);filter.className="report-dossier-tools";
    const yearLabel=add("label","Exercício ",filter),year=add("select",null,yearLabel);for(const y of [...new Set(rows.map(r=>r.year))].sort((a,b)=>b-a))year.add(new Option(String(y),String(y)));
    if([...year.options].some(o=>o.value===yr.value))year.value=yr.value;
+   const searchLabel=add("label"," Buscar cidade ",filter),search=add("input",null,searchLabel);search.type="search";search.placeholder="Nome do município";search.dataset.locationsSearch="";search.maxLength=100;
+   const sortLabel=add("label"," Ordenar por ",filter),sort=add("select",null,sortLabel);sort.dataset.locationsSort="";
+   for(const [v,l] of [["paid","Maior valor pago líquido"],["positive","Mais pagamentos positivos"],["name","Município (A–Z)"],["records","Mais lançamentos"]])sort.add(new Option(l,v));
    const selected=new Set(),originKey=TCESPData.supplierNameKey(CITY.nome),body=add("div",null,csvOut),comparison=add("div",null,csvOut);comparison.dataset.locationsCompare="";
-   const fmt=x=>x===null?"Sem pagamento no arquivo":br(x);
+   const fmt=x=>x===null?"Sem pagamento no arquivo":br(x),fmtCell=c=>c===null?"Não localizado":c.paid===null?"Sem evento de pagamento":br(c.paid);
+   const initial=()=>{selected.clear();if(TCESPData.supplierCsvSummary(rows,+year.value).some(g=>g.key===originKey))selected.add(originKey)};
    function draw(){
     const list=TCESPData.supplierCsvSummary(rows,+year.value);body.replaceChildren();comparison.replaceChildren();for(const k of [...selected])if(!list.some(g=>g.key===k))selected.delete(k);
-    if(!selected.size&&list.some(g=>g.key===originKey))selected.add(originKey);
+    const q=TCESPData.supplierNameKey(search.value),filtered=list.filter(g=>g.key.includes(q));
+    const byName=(a,b)=>a.city.localeCompare(b.city,"pt-BR");filtered.sort((a,b)=>sort.value==="name"?byName(a,b):sort.value==="records"?b.count-a.count||byName(a,b):sort.value==="positive"?b.positive-a.positive||byName(a,b):(b.paid===null?-Infinity:b.paid)-(a.paid===null?-Infinity:a.paid)||byName(a,b));
+    add("p",filtered.length+" de "+list.length+" municípios neste exercício · "+selected.size+" selecionado(s): "+(list.filter(g=>selected.has(g.key)).map(g=>g.city).join(", ")||"nenhum"),body);
     const wrap=add("div",null,body);wrap.style.overflowX="auto";const t=add("table",null,wrap);t.dataset.locationsStateTable="";const head=add("tr",null,add("thead",null,t));for(const v of ["Município","Lançamentos","Pago líquido no arquivo","Cruzar"])add("th",v,head);
     const tb=add("tbody",null,t);
-    for(const g of list){const tr=add("tr",null,tb);tr.dataset.cityKey=g.key;const c=add("td",g.city,tr);add("small",cities.some(x=>TCESPData.supplierNameKey(x.nome)===g.key)?" · na base do portal":" · fora da base do portal",c);add("td",g.count,tr);add("td",fmt(g.paid),tr);const cell=add("td",null,tr),b=add("button",selected.has(g.key)?"Selecionado ✓":"Cruzar cidade",cell);b.type="button";b.setAttribute("aria-pressed",String(selected.has(g.key)));b.onclick=()=>{if(selected.has(g.key))selected.delete(g.key);else if(selected.size<4)selected.add(g.key);else{csvStatus.textContent="Selecione até quatro cidades; desmarque uma primeiro.";return}draw()}}
+    for(const g of filtered){const tr=add("tr",null,tb);tr.dataset.cityKey=g.key;const c=add("td",g.city,tr);add("small",cities.some(x=>TCESPData.supplierNameKey(x.nome)===g.key)?" · na base do portal":" · fora da base do portal",c);add("td",g.count,tr);add("td",fmt(g.paid),tr);const cell=add("td",null,tr),b=add("button",selected.has(g.key)?"Selecionado ✓":"Cruzar cidade",cell);b.type="button";b.setAttribute("aria-pressed",String(selected.has(g.key)));b.onclick=()=>{if(selected.has(g.key))selected.delete(g.key);else if(selected.size<4)selected.add(g.key);else{selectionStatus.textContent="Selecione até quatro cidades; desmarque uma primeiro.";return}draw()}}
+    if(!filtered.length)add("p","Nenhuma cidade corresponde ao filtro.",body);
+    const selectionStatus=add("p","",body);selectionStatus.setAttribute("role","status");
     add("h4","Cruzamento do arquivo estadual — "+year.value,comparison);
     if(selected.size<2){add("p","Selecione pelo menos duas cidades da tabela. Se o município de origem não constar no arquivo, importe um recorte mais abrangente ou escolha duas cidades disponíveis.",comparison);return}
-    add("p","Comparação exclusiva do mesmo CSV, sem atribuir zeros a competências ausentes. Os dados não se somam ao painel municipal.",comparison);
-    const sw=add("div",null,comparison);sw.style.overflowX="auto";const table=add("table",null,sw),h=add("tr",null,add("thead",null,table));for(const v of ["Município","Meses com lançamentos","Pago líquido","Pagamentos positivos"])add("th",v,h);
-    const b=add("tbody",null,table);for(const g of list.filter(x=>selected.has(x.key))){const tr=add("tr",null,b);for(const v of [g.city,g.months.map(m=>m.slice(5)).join(", "),fmt(g.paid),g.positive])add("td",v,tr)}
-    const dl=add("button","Baixar evidências do cruzamento (JSON)",comparison);dl.type="button";dl.onclick=()=>download("fornecedor-estadual-"+id+"-"+year.value+".json",JSON.stringify({schema:1,portalVersion:APP_VERSION,cnpj:id,year:+year.value,source,origin,sha256:sha,records:rows.filter(r=>r.year===+year.value&&selected.has(r.cityKey)),notes:["CSV de fornecedor, não base integral de despesas municipais. Filtros originais e completude não certificados; ausência não significa zero."]},null,2))
+    const y=+year.value,chosen=list.filter(g=>selected.has(g.key)),activity=TCESPData.supplierCsvActivity(rows,chosen.map(g=>g.key),y);
+    const notes=["Comparação exclusiva do mesmo CSV, sem atribuir zeros a competências ausentes. Os dados não se somam ao painel municipal.","Valores líquidos nominais: somente eventos Valor Pago, incluindo valores negativos. Um pagamento positivo estabelece presença mesmo quando há estorno que reduz o valor líquido a zero.","O CSV pode estar filtrado ou incompleto. O limite oficial é de 10.000 registros; ausência de lançamento não comprova ausência de pagamento ou contrato.","Coincidência de pagamentos no mesmo mês orienta a conferência de documentos; não comprova vínculo, irregularidade ou simultaneidade de contratos."];
+    for(const note of notes)add("p",note,comparison);
+    const summary=reportTable("Resumo por cidade — "+y,["Município","Meses com lançamentos","Meses com pagamento positivo","Pago líquido","Pagamentos positivos"],chosen.map((g,i)=>[g.city,activity.cities[i].recordMonths+"/12",activity.cities[i].positiveMonths+"/12",fmt(g.paid),g.positive]));
+    renderReportTable(comparison,summary,"data-locations-summary");
+    const coincidenceText=activity.coincident.length?activity.coincident.length+" mês(es) com pagamento positivo localizado em duas ou mais cidades: "+activity.coincident.map(m=>String(m.month).padStart(2,"0")+" ("+m.cities.join(", ")+")").join("; ")+".":"Nenhum mês com pagamento positivo localizado em duas ou mais cidades neste arquivo e exercício.";
+    add("h4","Recorrência e presença concomitante",comparison);const co=add("p",coincidenceText,comparison);co.dataset.locationsCoincidence="";
+    const monthly=reportTable("Pagamentos por competência — "+y,["Mês",...activity.cities.map(c=>c.city)],activity.monthRows.map(m=>[TCESPData.key(y,m.month),...m.cells.map(fmtCell)]));
+    renderReportTable(comparison,monthly,"data-locations-monthly");
+    add("h4","Histórico em todos os exercícios do CSV",comparison);
+    add("p","Compare os valores registrados por exercício. O arquivo não comprova cobertura anual integral, nem torna valores de anos distintos equivalentes em poder de compra.",comparison);
+    const annual=reportTable("Histórico anual nominal — arquivo estadual",["Exercício",...activity.cities.map(c=>c.city)],activity.annualRows.map(y=>[y.year,...y.cells.map(fmtCell)]));
+    renderReportTable(comparison,annual,"data-locations-annual");
+    const evidence=()=>({schema:1,portalVersion:APP_VERSION,cnpj:id,year:y,source,origin,sha256:sha,sourceRecords:rows.length,exportLimitReached:rows.length>=10000,selectedCities:chosen.map(g=>g.city),records:rows.filter(r=>r.year===y&&selected.has(r.cityKey)),historicalRecords:rows.filter(r=>r.year!==y&&selected.has(r.cityKey)),activity,notes});
+    const dl=add("button","Baixar evidências do cruzamento (JSON)",comparison);dl.type="button";dl.dataset.locationsEvidence="";dl.onclick=()=>download("fornecedor-estadual-"+id+"-"+y+".json",JSON.stringify(evidence(),null,2));
+    const pdf=add("button","Gerar relatório PDF / JSON do cruzamento estadual",comparison);pdf.type="button";pdf.dataset.locationsReport="";
+    pdf.onclick=()=>crossReport(comparison,"Cruzamento estadual de fornecedor",{CNPJ:id,Exercício:String(y),Fornecedor:[...new Set(rows.filter(r=>r.name).map(r=>r.name))].slice(0,8).join(" · ")||"Não informado",Municípios:chosen.map(g=>g.city).join(" · "),Fonte:origin},[{label:"Municípios comparados",value:String(chosen.length)},{label:"Linhas no arquivo",value:rows.length.toLocaleString("pt-BR")},{label:"Meses com pagamentos positivos em 2 ou mais cidades",value:String(activity.coincident.length)}],[{title:"Pagamentos líquidos encontrados no arquivo — "+y,rows:chosen.map(g=>({label:g.city,value:g.paid===null?null:g.paid/100}))}],[summary,monthly,annual],[source],evidence(),notes,[coincidenceText,"SHA-256 do CSV original: "+sha,"Limite de exportação: "+(rows.length>=10000?"atingido; recorte possivelmente truncado":"não atingido; completude não certificada")]);
    }
-   year.onchange=()=>{selected.clear();draw()};
-   draw();const provenance=add("p","SHA-256 do CSV: "+sha,csvOut);provenance.style.overflowWrap="anywhere";
+   year.onchange=()=>{initial();draw()};search.oninput=sort.onchange=draw;initial();draw();const provenance=add("p","SHA-256 do CSV: "+sha,csvOut);provenance.style.overflowWrap="anywhere";
   }
   file.onchange=async()=>{const f=file.files?.[0],revision=++csvRevision;csvOut.replaceChildren();if(!f)return;csvStatus.textContent="Validando arquivo e CNPJ…";try{if(f.size>15000000)throw Error("Arquivo maior que 15 MB");await consume(await f.arrayBuffer(),"CSV importado neste aparelho (origem declarada)",revision)}catch(e){if(token===locationToken&&revision===csvRevision)csvStatus.textContent="Arquivo rejeitado: "+e.message}};
   auto.onclick=async()=>{const revision=++csvRevision;auto.disabled=true;csvOut.replaceChildren();csvStatus.textContent="Tentando consultar a exportação estadual…";try{await consume(await get(allCsv,true),"Resposta da exportação oficial TCESP",revision)}catch(e){if(token===locationToken&&revision===csvRevision)csvStatus.textContent="A exportação automática não respondeu ou não pôde ser validada. Abra a consulta oficial, baixe o CSV e importe acima."}finally{auto.disabled=false}};
@@ -1635,6 +1665,24 @@ function loadPncpSnapshot(source="pncp"){
   const tr=add("tr",null,mb);add("th",TCESPData.key(year,m),tr).scope="row";
   for(const r of results){const d=r.evidence[m],cell=add("td",d?br(d.paidCents):"Indisponível",tr);if(d){add("div",d.paymentCount+" pagamento(s) · "+d.matchCount+" lançamento(s)",cell);const a=add("a",d.method==="manifesto"?"Arquivo verificado":"Resposta oficial",cell);a.href=d.source;a.target="_blank";a.rel="noopener noreferrer";cell.dataset.paidCents=String(d.paidCents)}}
  }
+ // Investigative comparison: verified coverage, recurring positive events and common-month ranking.
+ const investigation=add("section",null,out);investigation.dataset.crossInvestigation="";investigation.className="supplier-location-source";
+ add("h3","Recorrência de pagamentos entre municípios",investigation);
+ const positive=(r,m)=>Boolean(r.evidence[m]?.records?.some(x=>x.evento==="Valor Pago"&&x.centavos>0));
+ const simultaneous=common.map(m=>({month:m,cities:results.filter(r=>positive(r,m)).map(r=>r.c.nome)})).filter(x=>x.cities.length>=2);
+ const repeated=simultaneous.length?simultaneous.length+" mês(es) verificado(s) em todos os municípios com pagamento positivo em duas ou mais cidades: "+simultaneous.map(x=>String(x.month).padStart(2,"0")+" ("+x.cities.join(", ")+")").join("; ")+".":common.length?"Nenhum mês com pagamento positivo localizado em duas ou mais cidades no recorte comum.":"Sem competências verificadas em todos os municípios: não é possível avaliar a recorrência no mesmo período.";
+ const signal=add("p",repeated,investigation);signal.dataset.crossRecurrence="";
+ add("p","Presença positiva é a ocorrência de pelo menos um evento de pagamento superior a zero, ainda que estornos reduzam o total líquido a zero. A coincidência não implica irregularidade.",investigation);
+ const byCity=results.map(r=>({name:r.c.nome,covered:r.months.length,positiveMonths:r.months.filter(m=>positive(r,m)).length,commonPositive:common.filter(m=>positive(r,m)).length,allPaid:r.months.length?r.cents:null,commonPaid:common.length?common.reduce((n,m)=>n+r.byMonth[m],0):null}));
+ const f=v=>v===null?"Indisponível":br(v);
+ const recurrenceTable=reportTable("Recorrência e valores no recorte",["Município","Competências verificadas","Meses com pagamento positivo","Pago líquido nas competências verificadas","Meses positivos em comum","Pago líquido no período comum"],byCity.map(r=>[r.name,r.covered+"/"+months.length,r.positiveMonths+"/"+r.covered,f(r.allPaid),common.length?r.commonPositive+"/"+common.length:"Indisponível",f(r.commonPaid)]));
+ renderReportTable(investigation,recurrenceTable);
+ const reportMonthly=reportTable("Pagamentos por competência",["Competência",...results.map(r=>r.c.nome)],months.map(m=>[TCESPData.key(year,m),...results.map(r=>r.evidence[m]?br(r.evidence[m].paidCents):"Indisponível")]));
+ const provenanceRows=results.flatMap(r=>months.map(m=>{const d=r.evidence[m];return [r.c.nome,TCESPData.key(year,m),d?d.method:"Indisponível",d?d.sha256:(r.missing.find(x=>x.m===m)?.reason||"Não consultado")]}));
+ const reportProvenance=reportTable("Trilha de origem por competência",["Município","Competência","Método","SHA-256 do arquivo ou motivo da indisponibilidade"],provenanceRows);
+ const studyNotes=["Valores nominais em reais, preservados os estornos lançados como Valor Pago. CNPJ completo identifica um estabelecimento; raiz agrupa CNPJs válidos com os mesmos oito primeiros dígitos.","A comparação de valores no período comum usa somente competências verificadas em todos os municípios. Falha de consulta não equivale a zero. A abrangência dos dados não é certificada pelo portal.","Presença positiva considera cada evento de pagamento maior que zero, não o saldo líquido. Coincidência de pagamentos em um mês não comprova vínculo entre fornecedores, gestores, contratos ou irregularidade.","São registros de despesa, não prova de contrato; confira os documentos originais. A tabela de origem informa os hashes dos bytes recebidos e o método de consulta. O anexo JSON inclui todos os lançamentos do CNPJ nos arquivos consultados."];
+ const report=add("button","Gerar relatório investigativo PDF / JSON",investigation);report.type="button";report.dataset.crossReport="";
+ report.onclick=()=>crossReport(investigation,"Cruzamento intermunicipal de fornecedor",{Identificação:(mode==="root"?"Raiz CNPJ ":"CNPJ ")+id,Exercício:String(year),"Período":String(first).padStart(2,"0")+" a "+String(last).padStart(2,"0"),Órgão:org,Fornecedor:[...new Set(results.flatMap(r=>[...r.names]))].slice(0,8).join(" · ")||"Não localizado",Municípios:results.map(r=>r.c.nome).join(" · ")},[{label:"Municípios",value:String(results.length)},{label:"Competências verificadas",value:results.reduce((n,r)=>n+r.months.length,0)+"/"+total},{label:"Meses comuns",value:common.length+"/"+months.length},{label:"Meses positivos em 2 ou mais cidades",value:common.length?String(simultaneous.length):"Indisponível"}],common.length?[{title:"Pagamentos líquidos — apenas competências comuns",rows:byCity.map(r=>({label:r.name,value:r.commonPaid===null?null:r.commonPaid/100}))}]:[],[recurrenceTable,reportMonthly,reportProvenance],results.flatMap(r=>months.map(m=>r.evidence[m]?.source).filter(Boolean)),{...evidence,activity:{byCity,simultaneous,commonMonths:common}},studyNotes,[repeated]);
  const tools=add("div",null,out);tools.className="report-dossier-tools";
  const jsonBtn=add("button","Baixar trilha documental JSON",tools);jsonBtn.type="button";jsonBtn.dataset.crossEvidence="";jsonBtn.onclick=()=>download("cruzamento-"+id+"-"+year+".json",JSON.stringify(evidence,null,2));
  const csvBtn=add("button","Baixar lançamentos por CNPJ (CSV)",tools);csvBtn.type="button";csvBtn.dataset.crossLedger="";
