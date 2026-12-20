@@ -33,7 +33,7 @@ def route(r):
   if "manifest.json" in url:
    city=re.search(r"/updates/([^/]+)/",url).group(1);r.fulfill(json=manifest(city));return
   if "2026-01.json" in url:r.fulfill(status=200,content_type="application/json",body=pack(2026,1));return
-  if "suppliers.json" in url:r.fulfill(json={"schema":1,"coverage":{"mendonca":{}},"suppliers":[{"id":"10558895000138","names":["NOROMIX TESTE"],"cities":["mendonca"]}]});return
+  if "suppliers.json" in url:r.fulfill(json={"schema":1,"coverage":{"mendonca":{},"sao-jose-do-rio-preto":{}},"suppliers":[{"id":"10558895000138","names":["NOROMIX TESTE"],"cities":["mendonca","sao-jose-do-rio-preto"]}]});return
   if "ibge.json" in url:r.fulfill(json={"schema":1,"cities":{"mendonca":{"code":"3529500","population":{"2026":5000},"census":False,"extractedAt":"2026-12-18"},"sao-jose-do-rio-preto":{"code":"3549805","population":{"2026":500000},"census":False,"extractedAt":"2026-12-18"}},"ipca":{"series":{"202601":10000},"extractedAt":"2026-12-18"}});return
   r.fulfill(status=404);return
  if not url.startswith(base):r.abort();return
@@ -71,6 +71,25 @@ def run(browser,mobile=False):
  lines=list(csv.reader(io.StringIO(Path(dw.value.path()).read_text(encoding="utf-8-sig")),delimiter=";"));assert lines[1][1]=="0-2026" and lines[1][8]=="Valor Pago"
  with page.expect_popup() as w:page.get_by_role("button",name="Gerar PDF / JSON deste empenho").click()
  doc=w.value;doc.get_by_text("SHA-256 (JSON):",exact=False).wait_for();assert "0-2026" in doc.locator("body").inner_text();doc.close()
+ choose(page,"painel",mobile)
+ page.locator(".ranklink").first.click()
+ page.locator("[data-supplier-locations]").click()
+ assert page.locator('#crossSec [name="cnpj"]').input_value()=="10558895000138"
+ page.locator('#crossSec [name="end"]').select_option("1")
+ page.locator("[data-locations-find]").click()
+ page.locator("[data-locations-table]").wait_for()
+ page.locator('[data-location-city="sao-jose-do-rio-preto"]').click()
+ page.locator('[data-cross-city="mendonca"]').wait_for(timeout=30000)
+ assert page.locator('[data-cross-city="mendonca"]').get_attribute("data-cross-cents")=="250000"
+ dataCSV="Exercício;Município;Órgão;Mês;Evento;Número do Empenho;CPF / CNPJ / Ident.Esp.;Nome do Fornecedor;Data do evento;Valor\n2026;Mendonça;PREFEITURA;Janeiro;Valor Pago;1;10558895000138;NOROMIX TESTE;02/01/2026;10,00\n2026;Cajamar;PREFEITURA;Janeiro;Valor Pago;2;10558895000138;NOROMIX TESTE;02/01/2026;30,00"
+ page.locator("[data-locations-file]").set_input_files({"name":"estado.csv","mimeType":"text/csv","buffer":dataCSV.encode()})
+ page.locator("[data-locations-state-table]").wait_for()
+ page.locator('[data-city-key="CAJAMAR"] button').click()
+ assert "Cajamar" in page.locator("[data-locations-compare]").inner_text()
+ assert "Mendonça" in page.locator("[data-locations-compare]").inner_text()
+ assert "30,00" in page.locator("[data-locations-compare]").inner_text()
+ with page.expect_download() as dw:page.locator("[data-locations-compare] button").click()
+ ext=json.loads(Path(dw.value.path()).read_text());assert len(ext["records"])==2 and ext["sha256"]==hashlib.sha256(dataCSV.encode()).hexdigest()
  choose(page,"cruzar",mobile);page.locator('#crossSec [name="mode"]').select_option("root");page.locator('#crossSec [name="cnpj"]').fill("10558895");page.locator('#crossSec [name="end"]').select_option("1");page.locator('#crossSec button[type=submit]').click()
  row=page.locator('#crossSec [data-cross-city="mendonca"]');row.wait_for();assert row.get_attribute("data-cross-cents")=="251900"
  assert page.locator("[data-cross-monthly] td[data-paid-cents='251900']").count()==2

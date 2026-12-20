@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.11.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.12.0-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -1472,13 +1472,98 @@ function loadPncpSnapshot(source="pncp"){
  let catalog=null,pending=null,revision=0,selection=null,timer;
  function clear(){list.replaceChildren();list.hidden=true}
  async function load(){if(catalog)return catalog;if(!pending)pending=get("updates/suppliers.json").then(d=>{if(d.schema!==1||!Array.isArray(d.suppliers)||!d.coverage||typeof d.coverage!=="object"||d.suppliers.some(x=>TCESPData.companyId(x.id)!==x.id||!Array.isArray(x.names)||!x.names.length||!x.names.every(n=>typeof n==="string")||!Array.isArray(x.cities)||x.cities.some(id=>!cities.some(c=>c.id===id))))throw Error("Cadastro inválido");catalog=d;return d}).finally(()=>{pending=null});return pending}
- function select(e){selection=e.id;field.value=e.names[0];cnpj.value=form.elements.mode.value==="root"?e.id.slice(0,8):e.id;invalidateCross();clear();note.textContent="Fornecedor selecionado: "+e.names[0]+" · CNPJ "+e.id+". Escolha o período e os municípios para cruzar."}
+ function select(e){selection=e.id;field.value=e.names[0];cnpj.value=form.elements.mode.value==="root"?e.id.slice(0,8):e.id;invalidateCross();clear();note.textContent="Fornecedor selecionado: "+e.names[0]+" · CNPJ "+e.id+". Escolha o período e os municípios para cruzar.";if(form.elements.mode.value==="exact")discover(e.id)}
  function lookup(){clearTimeout(timer);const token=++revision;clear();if(selection){cnpj.value="";selection=null}const q=field.value.trim();if(TCESPData.supplierNameKey(q).length<3){note.textContent="Digite pelo menos três caracteres do nome ou preencha diretamente o CNPJ.";return}note.textContent="Procurando fornecedores…";timer=setTimeout(async()=>{try{const d=await load();if(token!==revision)return;const found=TCESPData.supplierSearch(d.suppliers,q);note.textContent=found.length?"Selecione o fornecedor abaixo. A lista considera as competências publicadas de "+Object.keys(d.coverage).length+" municípios; cada CNPJ é separado.":"Nenhum nome localizado no cadastro de competências publicadas. Você pode informar o CNPJ diretamente.";for(const e of found){const b=add("button",null,list);b.type="button";b.dataset.supplierId=e.id;b.style.cssText="display:block;text-align:left;width:100%;margin:4px 0;white-space:normal";add("strong",e.names[0]+" — "+e.id,b);add("small"," · "+e.cities.map(id=>cities.find(c=>c.id===id)?.nome||id).join(", "),b);b.onclick=()=>{revision++;select(e)}}list.hidden=!found.length}catch(e){if(token===revision)note.textContent="Cadastro de nomes indisponível. Utilize o CNPJ diretamente: "+e.message}},180)}
  field.addEventListener("input",lookup);field.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();lookup()}if(e.key==="Escape"){revision++;clear()}});
  cnpj.addEventListener("input",()=>{revision++;clear();selection=null;field.value="";note.textContent="Consulta direta pelo CNPJ."});
- return id=>{revision++;clear();selection=null;field.value="";note.textContent="CNPJ preenchido a partir da ficha do fornecedor."};
+ const sync=id=>{revision++;clear();selection=null;field.value="";note.textContent="CNPJ preenchido a partir da ficha do fornecedor."};sync.load=load;return sync;
 })();
- const original=showPaymentDetails;showPaymentDetails=function(key){original.apply(this,arguments);const id=TCESPData.companyId(key),root=document.querySelector("#paymentDetailBody .payment-detail");if(!id||!root)return;const box=add("div",null,root);box.className="report-dossier-tools";const b=add("button","Cruzar este CNPJ entre municípios",box);b.type="button";b.onclick=()=>{document.getElementById("paymentDialog")?.close();form.elements.mode.value="exact";cnpj.value=id;syncSupplierName(id);invalidateCross();const current=String(document.getElementById("ano").value);if([...yr.options].some(o=>o.value===current)){yr.value=current;yr.onchange()}document.querySelector('nav button[data-tab="cruzar"]').click();host.scrollIntoView({block:"start"})}};
+ // Discovery is independent from the comparison; changing identity clears stale results.
+ const findLocations=add("button","Onde mais este fornecedor atua?",form);findLocations.type="button";findLocations.dataset.locationsFind="";
+ const panel=document.createElement("section");panel.className="supplier-location-panel";panel.dataset.locationsPanel="";panel.hidden=true;form.after(panel);
+ let locationToken=0,locationId="";
+ function clearLocations(){locationToken++;locationId="";panel.hidden=true;panel.replaceChildren()}
+ function externalLink(label,url,parent){const a=add("a",label,parent);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
+ function compareWith(id,other){
+  if(busy)return;form.elements.mode.value="exact";cnpj.value=id;for(const c of choices.querySelectorAll("input"))c.checked=c.value===CITY.id||c.value===other;
+  invalidateCross();form.requestSubmit();status.scrollIntoView({block:"center",behavior:"smooth"})
+ }
+ async function discover(id){
+  if(busy)return;
+  if(TCESPData.companyId(id)!==id){clearLocations();status.textContent="Para localizar outros municípios, informe o CNPJ completo válido (14 dígitos).";return}
+  const token=++locationToken;locationId=id;panel.hidden=false;panel.replaceChildren();
+  add("h3","Onde mais este fornecedor atua?",panel);
+  add("p","CNPJ "+id+" · Município de origem: "+CITY.nome,panel);
+  const catalogStatus=add("p","Consultando o cadastro de fornecedores…",panel);catalogStatus.setAttribute("role","status");
+  const catalogResult=add("div",null,panel);
+  const separate=add("div",null,panel);separate.className="supplier-location-source";
+  add("h4","Ampliar a busca para todo o Estado de São Paulo",separate);
+  add("p","Consulta oficial de despesas por CNPJ, inclusive cidades que ainda não integram o portal. Empenhos e pagamentos são diferentes de contratos. A cobertura depende dos filtros e do que o TCESP publicou.",separate);
+  const query=new URLSearchParams({nr_identificador_despesa:id,exercicio:"All",mes:"All",evento:"All",municipio:""});
+  const source="https://transparencia.tce.sp.gov.br/despesas-fornecedor?"+query;
+  const allCsv="https://transparencia.tce.sp.gov.br/despesas-fornecedor/csv?"+new URLSearchParams({_format:"csv",...Object.fromEntries(query),order:"nr_empenho",page:"",sort:"desc"});
+  const links=add("div",null,separate);links.className="report-dossier-tools";
+  externalLink("Abrir consulta oficial por CNPJ",source,links);
+  const auto=add("button","Tentar importar dados estaduais automaticamente",links);auto.type="button";auto.dataset.locationsAuto="";
+  add("p","Alternativa: na consulta oficial, escolha os filtros (deixe município em branco), baixe o CSV e importe-o abaixo. O TCESP limita a exportação a 10 mil linhas. Nenhum arquivo é enviado ao portal.",separate);
+  const label=add("label","Importar CSV do TCESP ",separate);const file=add("input",null,label);file.type="file";file.accept=".csv,text/csv";file.dataset.locationsFile="";
+  const csvStatus=add("p","Nenhum CSV consultado.",separate);csvStatus.setAttribute("role","status");
+  const csvOut=add("div",null,separate);let csvRevision=0;
+  async function consume(bytes,origin,revision){
+   if(bytes.byteLength>15000000)throw Error("Arquivo maior que 15 MB");
+   let text;try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes)}catch{text=new TextDecoder("windows-1252").decode(bytes)}
+   const rows=TCESPData.supplierCsv(text,id),groups=TCESPData.supplierCsvSummary(rows),sha=await hash(bytes);if(token!==locationToken||revision!==csvRevision)return;
+   csvOut.replaceChildren();csvStatus.textContent=origin+" · "+rows.length.toLocaleString("pt-BR")+" lançamentos · "+groups.length+" município(s) no arquivo."+(rows.length>=10000?" Atenção: limite de exportação atingido; subdivida por exercício ou evento.":"")+" O arquivo pode conter filtros ou lacunas; ausência não significa zero.";
+   if(!rows.length)return;
+   const filter=add("div",null,csvOut);filter.className="report-dossier-tools";
+   const yearLabel=add("label","Exercício ",filter),year=add("select",null,yearLabel);for(const y of [...new Set(rows.map(r=>r.year))].sort((a,b)=>b-a))year.add(new Option(String(y),String(y)));
+   if([...year.options].some(o=>o.value===yr.value))year.value=yr.value;
+   const selected=new Set(),originKey=TCESPData.supplierNameKey(CITY.nome),body=add("div",null,csvOut),comparison=add("div",null,csvOut);comparison.dataset.locationsCompare="";
+   const fmt=x=>x===null?"Sem pagamento no arquivo":br(x);
+   function draw(){
+    const list=TCESPData.supplierCsvSummary(rows,+year.value);body.replaceChildren();comparison.replaceChildren();for(const k of [...selected])if(!list.some(g=>g.key===k))selected.delete(k);
+    if(!selected.size&&list.some(g=>g.key===originKey))selected.add(originKey);
+    const wrap=add("div",null,body);wrap.style.overflowX="auto";const t=add("table",null,wrap);t.dataset.locationsStateTable="";const head=add("tr",null,add("thead",null,t));for(const v of ["Município","Lançamentos","Pago líquido no arquivo","Cruzar"])add("th",v,head);
+    const tb=add("tbody",null,t);
+    for(const g of list){const tr=add("tr",null,tb);tr.dataset.cityKey=g.key;const c=add("td",g.city,tr);add("small",cities.some(x=>TCESPData.supplierNameKey(x.nome)===g.key)?" · na base do portal":" · fora da base do portal",c);add("td",g.count,tr);add("td",fmt(g.paid),tr);const cell=add("td",null,tr),b=add("button",selected.has(g.key)?"Selecionado ✓":"Cruzar cidade",cell);b.type="button";b.setAttribute("aria-pressed",String(selected.has(g.key)));b.onclick=()=>{if(selected.has(g.key))selected.delete(g.key);else if(selected.size<4)selected.add(g.key);else{csvStatus.textContent="Selecione até quatro cidades; desmarque uma primeiro.";return}draw()}}
+    add("h4","Cruzamento do arquivo estadual — "+year.value,comparison);
+    if(selected.size<2){add("p","Selecione pelo menos duas cidades da tabela. Se o município de origem não constar no arquivo, importe um recorte mais abrangente ou escolha duas cidades disponíveis.",comparison);return}
+    add("p","Comparação exclusiva do mesmo CSV, sem atribuir zeros a competências ausentes. Os dados não se somam ao painel municipal.",comparison);
+    const sw=add("div",null,comparison);sw.style.overflowX="auto";const table=add("table",null,sw),h=add("tr",null,add("thead",null,table));for(const v of ["Município","Meses com lançamentos","Pago líquido","Pagamentos positivos"])add("th",v,h);
+    const b=add("tbody",null,table);for(const g of list.filter(x=>selected.has(x.key))){const tr=add("tr",null,b);for(const v of [g.city,g.months.map(m=>m.slice(5)).join(", "),fmt(g.paid),g.positive])add("td",v,tr)}
+    const dl=add("button","Baixar evidências do cruzamento (JSON)",comparison);dl.type="button";dl.onclick=()=>download("fornecedor-estadual-"+id+"-"+year.value+".json",JSON.stringify({schema:1,portalVersion:APP_VERSION,cnpj:id,year:+year.value,source,origin,sha256:sha,records:rows.filter(r=>r.year===+year.value&&selected.has(r.cityKey)),notes:["CSV de fornecedor, não base integral de despesas municipais. Filtros originais e completude não certificados; ausência não significa zero."]},null,2))
+   }
+   year.onchange=()=>{selected.clear();draw()};
+   draw();const provenance=add("p","SHA-256 do CSV: "+sha,csvOut);provenance.style.overflowWrap="anywhere";
+  }
+  file.onchange=async()=>{const f=file.files?.[0],revision=++csvRevision;csvOut.replaceChildren();if(!f)return;csvStatus.textContent="Validando arquivo e CNPJ…";try{if(f.size>15000000)throw Error("Arquivo maior que 15 MB");await consume(await f.arrayBuffer(),"CSV importado neste aparelho (origem declarada)",revision)}catch(e){if(token===locationToken&&revision===csvRevision)csvStatus.textContent="Arquivo rejeitado: "+e.message}};
+  auto.onclick=async()=>{const revision=++csvRevision;auto.disabled=true;csvOut.replaceChildren();csvStatus.textContent="Tentando consultar a exportação estadual…";try{await consume(await get(allCsv,true),"Resposta da exportação oficial TCESP",revision)}catch(e){if(token===locationToken&&revision===csvRevision)csvStatus.textContent="A exportação automática não respondeu ou não pôde ser validada. Abra a consulta oficial, baixe o CSV e importe acima."}finally{auto.disabled=false}};
+  const contracts=add("div",null,panel);contracts.className="supplier-location-source";
+  add("h4","Contratos publicados — PNCP",contracts);
+  add("p","Registros de contratos são consultados separadamente; a busca local confirma o CNPJ completo do fornecedor e não confunde o CNPJ do órgão comprador com o do contratado. Não é busca nacional exaustiva.",contracts);
+  externalLink("Pesquisar contratos no PNCP (todo o Brasil; confirme o CNPJ no resultado)","https://pncp.gov.br/app/contratos",contracts);
+  const check=add("button","Verificar contratos nas bases publicadas",contracts);check.type="button";check.dataset.locationsContracts="";
+  const cStatus=add("p","Consulta ainda não realizada.",contracts);cStatus.setAttribute("role","status");const cOut=add("div",null,contracts);
+  check.onclick=async()=>{if(check.disabled)return;check.disabled=true;cOut.replaceChildren();let done=0,available=0,total=0,identified=0;const hits=[],queue=[...cities];
+   cStatus.textContent="Consultando fotografias PNCP…";
+   await Promise.all(Array.from({length:3},async()=>{while(queue.length&&token===locationToken){const c=queue.shift();try{const q=TCESPData.supplierContracts(await get("updates/pncp/"+c.id+".json"),c.id,id);available++;total+=q.total;identified+=q.identified;for(const r of q.rows)hits.push({city:c,record:r})}catch{}finally{done++;if(token===locationToken)cStatus.textContent="PNCP · "+done+"/"+cities.length+" bases consultadas."}}}));
+   check.disabled=false;if(token!==locationToken)return;
+   cStatus.textContent=available+"/"+cities.length+" fotografias disponíveis · "+total+" registros de contratos · "+identified+" com CNPJ empresarial validado · "+hits.length+" correspondência(s). Fotografias antigas podem não conter identificação do fornecedor; ausência não comprova inexistência.";
+   if(!hits.length)return;const wrap=add("div",null,cOut);wrap.style.overflowX="auto";const t=add("table",null,wrap);const h=add("tr",null,add("thead",null,t));for(const v of ["Base municipal","Órgão","Objeto","Valor global declarado","Publicação","Documento"])add("th",v,h);
+   const b=add("tbody",null,t);for(const {city,record:r} of hits.sort((a,b)=>b.record.dataPublicacaoPncp.localeCompare(a.record.dataPublicacaoPncp))){const tr=add("tr",null,b);for(const v of [city.nome,r.orgaoEntidade.razaoSocial||"Não informado",r.objetoContrato||"Não informado",Number.isFinite(r.valorGlobal)?br(Math.round(r.valorGlobal*100)):"Não informado",r.dataPublicacaoPncp])add("td",v,tr);const cell=add("td",null,tr),m=/^(\d{14})-2-(\d{1,6})\/(\d{4})$/.exec(r.numeroControlePNCP);externalLink(r.numeroControlePNCP,"https://pncp.gov.br/app/contratos/"+m[1]+"/"+m[3]+"/"+Number(m[2]),cell)}
+  };
+  try{const d=await syncSupplierName.load();if(token!==locationToken)return;const matches=d.suppliers.filter(e=>e.id===id),ids=[...new Set(matches.flatMap(e=>e.cities))],found=cities.filter(c=>ids.includes(c.id));
+   catalogStatus.textContent=found.length+" município(s) localizado(s) no cadastro de competências publicadas · cobertura do catálogo: "+Object.keys(d.coverage).length+" municípios. Presença em lançamento de despesa, não confirmação de contrato ou pagamento no exercício selecionado.";
+   if(matches.length)add("p",matches[0].names.join(" · "),catalogResult);
+   if(!found.length)add("p","CNPJ não localizado no catálogo atual. Isso não demonstra inexistência de despesas; consulte a pesquisa estadual abaixo.",catalogResult);
+   else{const list=add("div",null,catalogResult);list.dataset.locationsTable="";list.className="supplier-location-list";
+    for(const c of found){const row=add("div",null,list);add("strong",c.nome,row);if(c.id===CITY.id)add("small","Município de origem",row);else{const b=add("button","Cruzar com "+c.nome,row);b.type="button";b.dataset.locationCity=c.id;b.onclick=()=>compareWith(id,c.id)}}
+   }
+  }catch(e){if(token===locationToken)catalogStatus.textContent="Catálogo indisponível. Utilize a consulta estadual oficial ou a opção de importação."}
+ }
+ findLocations.onclick=()=>discover(TCESPData.companyId(cnpj.value));
+ cnpj.addEventListener("input",clearLocations);form.elements.mode.addEventListener("change",clearLocations);form.elements.supplierName.addEventListener("input",clearLocations);
+ const original=showPaymentDetails;showPaymentDetails=function(key){original.apply(this,arguments);const id=TCESPData.companyId(key),root=document.querySelector("#paymentDetailBody .payment-detail");if(!id||!root)return;const box=add("div",null,root);root.prepend(box);box.className="report-dossier-tools";const b=add("button","Onde mais este fornecedor atua? Cruzar municípios e contratos",box);b.type="button";b.dataset.supplierLocations="";b.onclick=()=>{if(busy)return;document.getElementById("paymentDialog")?.close();form.elements.mode.value="exact";cnpj.value=id;syncSupplierName(id);invalidateCross();const current=String(document.getElementById("ano").value);if([...yr.options].some(o=>o.value===current)){yr.value=current;yr.onchange()}document.querySelector('nav button[data-tab="cruzar"]').click();discover(id);panel.scrollIntoView({block:"start"})}};
  let busy=false;
  function invalidateCross(){out.replaceChildren();amendmentCross.clear();status.textContent="Parâmetros alterados. Execute uma nova consulta."}
  form.addEventListener("input",()=>{if(!busy)invalidateCross()});

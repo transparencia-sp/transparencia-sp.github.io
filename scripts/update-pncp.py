@@ -1,5 +1,5 @@
 """Validated quarterly snapshots from the public PNCP consultation API.
-No credentials, no personal supplier fields, no guessed municipal CNPJs.
+No credentials, no personal supplier fields, no guessed municipal CNPJs. Corporate suppliers only.
 A failed or incomplete extraction never replaces a previously validated one.
 """
 import ssl, calendar, datetime as dt, json, math, os, pathlib, re, sys, time, urllib.parse, urllib.request
@@ -39,6 +39,9 @@ def normalized(row,kind,selector,start,end):
         result.update(unidadeOrgao={"codigoIbge":code},modalidadeId=int(mod),modalidadeNome=string(row.get("modalidadeNome")),situacaoCompraNome=string(row.get("situacaoCompraNome")),objetoCompra=string(row.get("objetoCompra")),valorTotalEstimado=clean_money(row.get("valorTotalEstimado")))
     else:
         result.update(objetoContrato=string(row.get("objetoContrato")),valorGlobal=clean_money(row.get("valorGlobal")),tipoContrato={"nome":string((row.get("tipoContrato") or {}).get("nome"))},dataVigenciaInicio=string(row.get("dataVigenciaInicio")),dataVigenciaFim=string(row.get("dataVigenciaFim")))
+        supplier=string(row.get("niFornecedor"))
+        if row.get("tipoPessoaFornecedor")=="PJ" and re.fullmatch(r"\d{14}",supplier):
+            result.update(fornecedorCnpj=supplier)
     return result
 
 def api_get(kind,selector,start,end,page):
@@ -199,6 +202,10 @@ def self_test():
     presencial=dict(r,modalidadeId=7,numeroControlePNCP="10558895000138-1-2/2026")
     q=extract(*args,get=lambda *a:{"data":[r,presencial],"totalRegistros":2,"totalPaginas":1},source="compras")
     assert q["count"]==1 and q["sourceCount"]==2 and q["source"]=="compras"
+    contract=dict(r,numeroControlePNCP="10558895000138-2-1/2026",tipoPessoaFornecedor="PJ",niFornecedor="11222333000181")
+    args=("contratos","10558895000138","2026-10-01","2026-12-31")
+    assert normalized(contract,*args)["fornecedorCnpj"]=="11222333000181"
+    assert "fornecedorCnpj" not in normalized(dict(contract,tipoPessoaFornecedor="PF"),*args)
     print("PNCP self-test OK")
 if __name__=="__main__":
     self_test() if "--self-test" in sys.argv else main("compras" if "--compras" in sys.argv else "pncp")
