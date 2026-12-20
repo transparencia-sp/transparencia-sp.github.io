@@ -26,6 +26,8 @@ def route(r):
  url=r.request.url
  if "raw.githubusercontent.com" in url and "data-" in url:
   y=int(re.search(r"data-(\d{4})\.js",url).group(1));r.fulfill(status=200,headers={"Access-Control-Allow-Origin":"*"},content_type="text/javascript",body=f"window.TCESP_ANNUAL_DATA[{y}]="+json.dumps(records(y,1))+";");return
+ if "/updates/pncp/mendonca.json" in url:
+  r.fulfill(json={"schema":1,"city":"mendonca","code":"3529500","orgs":{"10558895000138":"MUNICIPIO TESTE"},"partitions":{"editais|3529500:6|2026-10-01":{"kind":"editais","selector":"3529500:6","start":"2026-10-01","end":"2026-12-20","extractedAt":"2026-12-20T00:00:00Z","count":1,"rows":[{"numeroControlePNCP":"10558895000138-1-1/2026","orgaoEntidade":{"cnpj":"10558895000138","razaoSocial":"MUNICIPIO TESTE"},"unidadeOrgao":{"codigoIbge":"3529500"},"modalidadeId":6,"dataPublicacaoPncp":"2026-12-15","objetoCompra":"EDITAL SINTÉTICO","valorTotalEstimado":123}]}}, "failures":{}});return
  if "/updates/" in url:
   if "manifest.json" in url:
    city=re.search(r"/updates/([^/]+)/",url).group(1);r.fulfill(json=manifest(city));return
@@ -41,7 +43,7 @@ def choose(page,t,mobile=False):
 def run(browser,mobile=False):
  context=browser.new_context(viewport={"width":390 if mobile else 1365,"height":844 if mobile else 900},accept_downloads=True)
  context.route("**/*",route);page=context.new_page();errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
- page.goto(base+"/?municipio=mendonca");page.wait_for_function("document.querySelector('#status').textContent.includes('v1.7.1-central')", timeout=120000)
+ page.goto(base+"/?municipio=mendonca");page.wait_for_function("document.querySelector('#status').textContent.includes('v1.8.0-central')", timeout=120000)
  assert "1/12" in page.locator("#coverageNotice").inner_text()
  assert "Receita − empenho líquido" not in page.locator("#cards").inner_text()
  page.locator("#orgao").select_option("Todos");assert "Receita − empenho líquido" in page.locator("#cards").inner_text()
@@ -64,10 +66,14 @@ def run(browser,mobile=False):
  choose(page,"comparar",mobile);page.locator("#peerCompare select[name=year]").select_option("2026")
  for box in page.locator("#peerCompare input[type=checkbox]").all():box.set_checked(box.get_attribute("value") in ["mendonca","sao-jose-do-rio-preto"])
  page.locator("#peerCompare button[type=submit]").click();page.locator("#peerCompare table").wait_for(timeout=30000);assert "1/12 competências comuns" in page.locator("#peerCompare").inner_text()
+ choose(page,"pncp",mobile);page.locator('#pncpSec [name="start"]').fill("2026-12-01");page.locator('#pncpSec [name="end"]').fill("2026-12-31");page.locator("#pncpSec button[type=submit]").click()
+ page.locator("#pncpSec [data-pncp-results] table").wait_for();assert "EDITAL SINTÉTICO" in page.locator("#pncpSec [data-pncp-results]").inner_text();assert "20/31 dias cobertos" in page.locator("[data-pncp-status]").inner_text()
+ page.locator('#pncpSec [name="modal"]').select_option("8");assert page.locator("#pncpSec [data-pncp-results] table").count()==0
+ page.locator("#pncpSec button[type=submit]").click();page.wait_for_function("document.querySelector('[data-pncp-status]').textContent.includes('sem cobertura')");assert "Não é um resultado zero" in page.locator("#pncpSec [data-pncp-results]").inner_text()
  for t in ["receitas","gastos","diarias","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
- print("PASS", "mobile" if mobile else "desktop", "cobertura, cartões, paginação, CSV integral, CNPJ, relatório/hash, cruzamento, comparação, 15 seções")
+ print("PASS", "mobile" if mobile else "desktop", "cobertura, cartões, paginação, CSV integral, CNPJ, relatório/hash, cruzamento, comparação, PNCP parcial/indisponível, 15 seções")
  context.close()
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN") or None,headless=True,args=["--no-sandbox"])
