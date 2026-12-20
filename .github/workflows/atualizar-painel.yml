@@ -161,9 +161,9 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Regressão de navegador (dados sintéticos, desktop e celular)
-        continue-on-error: true
         run: python3 scripts/regression-browser.py
       - name: Auditoria de navegação em Mendonça
+        if: always()
         run: python3 scripts/audit-browser.py
       - uses: actions/upload-artifact@v4
         if: always()

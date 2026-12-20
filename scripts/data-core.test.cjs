@@ -49,3 +49,5 @@ test("PNCP: recorte de publicação, cobertura parcial e zero verificado são di
  assert.equal(C.pncpSnapshotQuery(c,city,code,"contratos",cnpj,"2026-12-01","2026-12-31").totalRegistros,1);
  assert.equal(C.pncpSnapshotQuery(c,city,code,"contratos","10558895001100","2026-12-01","2026-12-31").covered,0);
 });
+
+test("Cruzamento documental segrega Câmara e preserva lançamentos de todos os estágios",()=>{const id="10558895000138",rows=[{fornecedorId:id,orgao:"CÂMARA MUNICIPAL",evento:"Empenhado",valor:12,empenho:"123",data:"01/01/2026"},{fornecedorId:id,orgao:"CAMARA MUNICIPAL",evento:"Valor Liquidado",valor:10},{fornecedorId:id,orgao:"CÂMARA MUNICIPAL",evento:"Valor Pago",valor:10},{fornecedorId:id,orgao:"CÂMARA MUNICIPAL",evento:"Valor Pago",valor:-1},{fornecedorId:id,orgao:"PREFEITURA",evento:"Valor Pago",valor:100}];const r=C.supplierPayments(rows,id,"Câmara","exact",true);assert.equal(r.cents,900);assert.equal(r.count,2);assert.equal(r.matches,4);assert.deepEqual(r.ledger.map(x=>x.centavos),[1200,1000,1000,-100]);assert.equal(r.ledger[0].empenho,"123");assert.throws(()=>C.supplierPayments(rows,id,"inválido"));});

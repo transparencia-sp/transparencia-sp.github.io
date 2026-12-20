@@ -6,6 +6,7 @@ from pathlib import Path
 import json, hashlib, csv, io, os, re
 root=Path(__file__).resolve().parent.parent
 os.chdir(root)
+version=re.search(r'APP_VERSION="([^"]+)"',(root/"app.js").read_text()).group(1)
 class Quiet(SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
 server=ThreadingHTTPServer(("127.0.0.1",0),Quiet)
@@ -43,7 +44,7 @@ def choose(page,t,mobile=False):
 def run(browser,mobile=False):
  context=browser.new_context(viewport={"width":390 if mobile else 1365,"height":844 if mobile else 900},accept_downloads=True)
  context.route("**/*",route);page=context.new_page();errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
- page.goto(base+"/?municipio=mendonca");page.wait_for_function("document.querySelector('#status').textContent.includes('v1.8.0-central')", timeout=120000)
+ page.goto(base+"/?municipio=mendonca");page.wait_for_function("(version)=>document.querySelector('#status').textContent.includes(version)",arg=version,timeout=120000)
  assert "1/12" in page.locator("#coverageNotice").inner_text()
  assert "Receita − empenho líquido" not in page.locator("#cards").inner_text()
  page.locator("#orgao").select_option("Todos");assert "Receita − empenho líquido" in page.locator("#cards").inner_text()
@@ -61,6 +62,14 @@ def run(browser,mobile=False):
  data=Path(dw.value.path()).read_bytes();assert hashlib.sha256(data).hexdigest() in doc.locator("body").inner_text();doc.close()
  choose(page,"cruzar",mobile);page.locator('#crossSec [name="mode"]').select_option("root");page.locator('#crossSec [name="cnpj"]').fill("10558895");page.locator('#crossSec [name="end"]').select_option("1");page.locator('#crossSec button[type=submit]').click()
  row=page.locator('#crossSec [data-cross-city="mendonca"]');row.wait_for();assert row.get_attribute("data-cross-cents")=="251900"
+ assert page.locator("[data-cross-monthly] td[data-paid-cents='251900']").count()==2
+ with page.expect_download() as dw:page.locator("[data-cross-evidence]").click()
+ evidence=json.loads(Path(dw.value.path()).read_text());assert evidence["query"]["cnpj"]=="10558895";assert evidence["commonMonths"]==[1]
+ for city in evidence["municipalities"]:
+  m=city["months"][0];assert m["sha256"]==hashlib.sha256(pack(2026,1)).hexdigest() and m["paidCents"]==251900 and len(m["records"])==251
+ with page.expect_download() as dw:page.locator("[data-cross-ledger]").click()
+ ledger=list(csv.reader(io.StringIO(Path(dw.value.path()).read_text(encoding="utf-8-sig")),delimiter=";"));assert len(ledger)==503 and ledger[1][4]=="10558895000138"
+
  page.locator('#crossSec [name="cnpj"]').fill("123");assert row.count()==0
  page.locator('#crossSec button[type=submit]').click();assert "Informe CNPJ" in page.locator("[data-cross-status]").inner_text()
  choose(page,"comparar",mobile);page.locator("#peerCompare select[name=year]").select_option("2026")
