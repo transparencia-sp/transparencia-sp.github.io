@@ -9,3 +9,7 @@ test("A4 paisagem, cabeçalho repetido e tabela integral paginada",()=>{
  const r=P.build({...p,tables:[{caption:"Pagamentos",rows}]},sha),s=Buffer.from(r.bytes).toString("ascii");assert.ok(r.landscape);assert.ok(r.pages>2);assert.ok(s.split(hx("Coluna 0")).length>3);assert.ok(s.includes(hx("Linha 139")));assert.equal((s.match(/\/Type \/Page\b/g)||[]).length,r.pages);
 });
 test("Quebra de texto acentuado, CNPJ, links e palavras longas",()=>{for(const s of ["São José do Rio Preto – pagamento", "a".repeat(450),"https://exemplo.gov.br/"+sha])for(const l of P.wrap(s,90,10))assert.ok(P.measure(l,10)<=90+.001)});
+test("Gráfico de pagamentos desenhado em vetor: valores negativos, lacunas e texto",()=>{
+ const r=P.build({...p,charts:[{title:"Pagamentos por competência",rows:[{label:"Março",value:1234.56},{label:"Abril",value:-120},{label:"Maio",value:null}]}]},sha),s=Buffer.from(r.bytes).toString("ascii");
+ for(const v of ["Pagamentos por competência","Março","Abril","Maio","Indisponível"])assert.ok(s.includes(hx(v)));assert.ok(s.includes("0.69 0.35 0.16 rg"));assert.ok(s.includes(hx("R$\xa01.234,56"))||s.includes(hx("R$ 1.234,56")));
+});

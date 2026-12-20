@@ -59,10 +59,18 @@ def run(browser,mobile=False):
  doc=w.value;doc.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
  assert "NOROMIX TESTE" in doc.locator("body").inner_text() and ("Competências com registros" in doc.locator("body").inner_text() or "Cobertura" in doc.locator("body").inner_text())
  with doc.expect_download() as dw:doc.get_by_role("button",name="Baixar anexo JSON").click()
- data=Path(dw.value.path()).read_bytes();assert hashlib.sha256(data).hexdigest() in doc.locator("body").inner_text()
+ data=Path(dw.value.path()).read_bytes();assert hashlib.sha256(data).hexdigest() in doc.locator("body").inner_text();assert len(json.loads(data)["charts"])==2
  with doc.expect_download() as pw:doc.get_by_role("button",name="Baixar PDF formatado").click()
  pdf=Path(pw.value.path()).read_bytes();assert pdf.startswith(b"%PDF-1.4") and pdf.endswith(b"%%EOF\n") and b"/Type /Page " in pdf and hashlib.sha256(data).hexdigest().encode().hex().encode() in pdf
  doc.close()
+ choose(page,"auditoria",mobile)
+ page.locator('#commitmentViewer input[name="number"]').fill("0-2026");page.locator('#commitmentViewer button[type=submit]').click()
+ assert page.locator("[data-commitment-events] tbody tr").count()==1
+ assert "R$" in page.locator("[data-commitment-summary]").inner_text()
+ with page.expect_download() as dw:page.locator("[data-commitment-csv]").click()
+ lines=list(csv.reader(io.StringIO(Path(dw.value.path()).read_text(encoding="utf-8-sig")),delimiter=";"));assert lines[1][1]=="0-2026" and lines[1][8]=="Valor Pago"
+ with page.expect_popup() as w:page.get_by_role("button",name="Gerar PDF / JSON deste empenho").click()
+ doc=w.value;doc.get_by_text("SHA-256 (JSON):",exact=False).wait_for();assert "0-2026" in doc.locator("body").inner_text();doc.close()
  choose(page,"cruzar",mobile);page.locator('#crossSec [name="mode"]').select_option("root");page.locator('#crossSec [name="cnpj"]').fill("10558895");page.locator('#crossSec [name="end"]').select_option("1");page.locator('#crossSec button[type=submit]').click()
  row=page.locator('#crossSec [data-cross-city="mendonca"]');row.wait_for();assert row.get_attribute("data-cross-cents")=="251900"
  assert page.locator("[data-cross-monthly] td[data-paid-cents='251900']").count()==2
@@ -81,7 +89,14 @@ def run(browser,mobile=False):
  page.locator('[data-radar-id="10558895"] button').click();assert page.locator('#crossSec [name="cnpj"]').input_value()=="10558895"
  page.locator('#crossSec [name="cnpj"]').fill("123");assert row.count()==0
  page.locator('#crossSec button[type=submit]').click();assert "Informe CNPJ" in page.locator("[data-cross-status]").inner_text()
- choose(page,"comparar",mobile);page.locator("#peerCompare select[name=year]").select_option("2026")
+ choose(page,"comparar",mobile)
+ page.locator("#supplierEvolution select[name=first]").select_option("2025")
+ page.locator("#supplierEvolution select[name=second]").select_option("2026")
+ page.locator("#supplierEvolution button[type=submit]").click();page.locator("[data-evolution-table]").wait_for(timeout=50000)
+ with page.expect_download() as dw:page.locator("[data-evolution-json]").click()
+ change=json.loads(Path(dw.value.path()).read_text());assert change["common"]==[1] and len(change["rows"])==2
+ assert all(x["difference"]==0 for x in change["rows"])
+ page.locator("#peerCompare select[name=year]").select_option("2026")
  for box in page.locator("#peerCompare input[type=checkbox]").all():box.set_checked(box.get_attribute("value") in ["mendonca","sao-jose-do-rio-preto"])
  page.locator("#peerCompare button[type=submit]").click();page.locator("#peerCompare table").wait_for(timeout=30000);assert "1/12 competências comuns" in page.locator("#peerCompare").inner_text()
  choose(page,"pncp",mobile);page.locator('#pncpSec [name="start"]').fill("2026-12-01");page.locator('#pncpSec [name="end"]').fill("2026-12-31");page.locator("#pncpSec button[type=submit]").click()
