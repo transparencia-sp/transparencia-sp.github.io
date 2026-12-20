@@ -23,12 +23,28 @@ def manifest(city):
  b=pack(2026,1);p=records(2026,1)
  def stat(a):return {"count":len(a),"totalCents":sum(round(x["valor"]*100) for x in a)}
  return {"schema":1,"municipio":city,"months":{"2026-01":{"file":"2026-01.json","sha256":hashlib.sha256(b).hexdigest(),"checkedAt":"2026-12-18T00:00:00Z",**{k:stat(v) for k,v in p.items()}}}}
+fixed_id="10558895000138"
+state_source="https://transparencia.tce.sp.gov.br/despesas-fornecedor/csv?nr_identificador_despesa="+fixed_id+"&exercicio=1&mes=All&evento=All&municipio=&page=&_format=csv"
+state_raw_sha=hashlib.sha256(b"synthetic statewide csv").hexdigest()
+state_rows=[{"id":fixed_id,"year":2026,"city":city,"cityKey":key,"org":"PREFEITURA","month":1,"event":"Valor Pago","commitment":str(i),"name":"NOROMIX TESTE","date":"02/01/2026","cents":amount} for i,(city,key,amount) in enumerate([("Mendonça","MENDONCA",1000),("Cajamar","CAJAMAR",3000)])]
+state={"schema":1,"id":fixed_id,"year":2026,"checkedAt":"2026-12-18T00:00:00Z","source":state_source,"sourceSha256":state_raw_sha,"count":2,"limitReached":False,"rows":state_rows}
+state_bytes=json.dumps(state,ensure_ascii=False,separators=(",",":")).encode()
+state_sha=hashlib.sha256(state_bytes).hexdigest()
+state_file="2026/"+fixed_id+"-"+state_sha[:16]+".json"
+state_catalog={"schema":1,"entries":{fixed_id+"|2026":{"id":fixed_id,"year":2026,"file":state_file,"checkedAt":state["checkedAt"],"sha256":state_sha,"sourceSha256":state_raw_sha,"count":2,"limitReached":False}},"failures":{}}
+buyer_id="11222333000181"
+def pncp_row(i,supplier):
+ return {"numeroControlePNCP":buyer_id+"-2-"+str(i)+"/2026","orgaoEntidade":{"cnpj":buyer_id,"razaoSocial":"ÓRGÃO EXTERNO TESTE"},"dataPublicacaoPncp":"2026-01-02T00:00:00","tipoPessoaFornecedor":"PJ","niFornecedor":supplier,"nomeRazaoSocialFornecedor":"EMPRESA TESTE","objetoContrato":"CONTRATO TESTE","valorGlobal":1234,"unidadeOrgao":{"nomeMunicipio":"Curitiba","ufSigla":"PR"}}
 def route(r):
  url=r.request.url
  if "raw.githubusercontent.com" in url and "data-" in url:
   y=int(re.search(r"data-(\d{4})\.js",url).group(1));r.fulfill(status=200,headers={"Access-Control-Allow-Origin":"*"},content_type="text/javascript",body=f"window.TCESP_ANNUAL_DATA[{y}]="+json.dumps(records(y,1))+";");return
  if "/updates/pncp/mendonca.json" in url or "/updates/compras-pncp/mendonca.json" in url:
   r.fulfill(json={"schema":1,"source":"compras" if "/compras-pncp/" in url else "pncp","city":"mendonca","code":"3529500","orgs":{"10558895000138":"MUNICIPIO TESTE"},"partitions":{"editais|3529500:6|2026-10-01":{"kind":"editais","selector":"3529500:6","start":"2026-10-01","end":"2026-12-20","extractedAt":"2026-12-20T00:00:00Z","count":1,"rows":[{"numeroControlePNCP":"10558895000138-1-1/2026","orgaoEntidade":{"cnpj":"10558895000138","razaoSocial":"MUNICIPIO TESTE","esferaId":"M"},"unidadeOrgao":{"codigoIbge":"3529500"},"modalidadeId":6,"dataPublicacaoPncp":"2026-12-15","objetoCompra":"EDITAL SINTÉTICO","valorTotalEstimado":123}]}}, "failures":{}});return
+ if "/updates/statewide/catalog.json" in url:r.fulfill(json=state_catalog);return
+ if "/updates/statewide/"+state_file in url:r.fulfill(content_type="application/json",body=state_bytes);return
+ if url.startswith("https://pncp.gov.br/api/consulta/v1/contratos?"):
+  r.fulfill(json={"totalRegistros":2,"totalPaginas":1,"data":[pncp_row(1,fixed_id),pncp_row(2,"10558895001100")]},headers={"Access-Control-Allow-Origin":"*"});return
  if "/updates/" in url:
   if "manifest.json" in url:
    city=re.search(r"/updates/([^/]+)/",url).group(1);r.fulfill(json=manifest(city));return
@@ -91,8 +107,25 @@ def run(browser,mobile=False):
  with report.expect_download() as dp:report.get_by_role("button",name="Baixar PDF formatado").click()
  assert Path(dp.value.path()).read_bytes().startswith(b"%PDF-1.4")
  report.close()
+ page.locator("[data-locations-state-table]").wait_for()
+ page.get_by_text("Fotografia estadual TCESP — exercício",exact=False).first.wait_for()
+ assert page.locator("[data-locations-state-table] tbody tr").count()==2
+ page.locator('[data-city-key="CAJAMAR"] button').click()
+ with page.expect_download() as dw:page.locator("[data-locations-evidence]").click()
+ snapshot_evidence=json.loads(Path(dw.value.path()).read_text())
+ assert snapshot_evidence["sha256"]==state_raw_sha and state_sha in json.dumps(snapshot_evidence)
+ page.get_by_text("Buscar contratos de outro órgão (inclusive fora de São Paulo)",exact=True).click()
+ page.locator("[data-pncp-buyer]").fill(buyer_id)
+ page.locator("[data-pncp-buyer-start]").fill("2026-01-01")
+ page.locator("[data-pncp-buyer-end]").fill("2026-01-31")
+ page.locator("[data-pncp-buyer-query]").click()
+ page.locator("[data-pncp-buyer-table]").wait_for()
+ assert page.locator("[data-pncp-buyer-table] tbody tr").count()==1
+ assert "Curitiba / PR" in page.locator("[data-pncp-buyer-table]").inner_text()
+ assert "1.234,00" in page.locator("[data-pncp-buyer-table]").inner_text()
  dataCSV="Exercício;Município;Órgão;Mês;Evento;Número do Empenho;CPF / CNPJ / Ident.Esp.;Nome do Fornecedor;Data do evento;Valor\n2026;Mendonça;PREFEITURA;Janeiro;Valor Pago;1;10558895000138;NOROMIX TESTE;02/01/2026;10,00\n2026;Cajamar;PREFEITURA;Janeiro;Valor Pago;2;10558895000138;NOROMIX TESTE;02/01/2026;30,00"
  page.locator("[data-locations-file]").set_input_files({"name":"estado.csv","mimeType":"text/csv","buffer":dataCSV.encode()})
+ page.get_by_text("CSV importado neste aparelho",exact=False).first.wait_for()
  page.locator("[data-locations-state-table]").wait_for()
  assert page.locator("[data-locations-state-table] tbody tr").count()==2
  page.locator("[data-locations-search]").fill("Cajamar")

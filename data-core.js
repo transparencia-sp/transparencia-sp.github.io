@@ -200,6 +200,38 @@ function supplierCsvActivity(rows,cityKeys,year){
  const coincident=monthRows.filter(m=>m.cells.filter(c=>c?.positiveCount>0).length>=2).map(m=>({month:m.month,cities:cities.filter((c,i)=>m.cells[i]?.positiveCount>0).map(c=>c.city)}));
  return {cities:citiesStats,monthRows,annualRows,coincident};
 }
+/* Verify the published normalized snapshot and the exact supplier/year it claims.
+ * File digest is checked by the caller against the public manifest. */
+function statewideSnapshot(d,id,year,item){
+ if(!id||companyId(id)!==id||!Number.isInteger(year)||!item||item.id!==id||item.year!==year||item.file!==year+"/"+id+"-"+String(item.sha256||"").slice(0,16)+".json"||!/^[a-f0-9]{64}$/.test(item.sha256||"")||!/^[a-f0-9]{64}$/.test(item.sourceSha256||""))throw Error("Fotografia estadual não validada");
+ if(!d||d.schema!==1||d.id!==id||d.year!==year||d.checkedAt!==item.checkedAt||!Number.isFinite(Date.parse(d.checkedAt))||d.sourceSha256!==item.sourceSha256||d.count!==item.count||!Array.isArray(d.rows)||!Number.isInteger(d.count)||d.count<1||d.count>10000||d.rows.length!==d.count||d.limitReached!==(d.count===10000)||item.limitReached!==d.limitReached)throw Error("Metadados divergentes da fotografia");
+ const url=new URL(d.source);
+ if(url.origin!=="https://transparencia.tce.sp.gov.br"||url.pathname!=="/despesas-fornecedor/csv"||url.searchParams.get("nr_identificador_despesa")!==id||!/^\d{1,4}$/.test(url.searchParams.get("exercicio")||"")||url.searchParams.get("mes")!=="All"||url.searchParams.get("evento")!=="All"||url.searchParams.get("municipio")!=="")throw Error("Fonte estadual não reconhecida");
+ if(d.rows.some(r=>!r||r.id!==id||r.year!==year||typeof r.city!=="string"||!r.cityKey||supplierNameKey(r.city)!==r.cityKey||!Number.isInteger(r.month)||r.month<1||r.month>12||typeof r.event!=="string"||!r.event||!Number.isSafeInteger(r.cents)||!["org","name","date","commitment"].every(k=>typeof r[k]==="string")))throw Error("Registro inválido na fotografia");
+ supplierCsvSummary(d.rows,year);return d
+}
+/* Validated PNCP contract search using only the documented contracting-body filter.
+ * Supplier matching is performed locally; don't publish the CPF of nonmatches. */
+function pncpBuyerMatches(pages,buyer,supplier,start,end,max=500){
+ if(companyId(buyer)!==buyer||!buyer||companyId(supplier)!==supplier||!supplier||pncpDate(start)===null||pncpDate(end)===null||start>end||(pncpDate(end)-pncpDate(start))/86400000>89||!Array.isArray(pages)||!pages.length||pages.length>10)throw Error("Recorte de contratos inválido");
+ const seen=new Set(),rows=[];let total=0,identified=0;
+ if(pages.length===1&&pages[0]===null)return {total:0,identified:0,rows};
+ const n=pages[0]?.totalRegistros,expected=pages[0]?.totalPaginas;
+ if(!Number.isInteger(n)||n<0||n>max||!Number.isInteger(expected)||expected<0||expected>10||pages.length!==Math.max(expected,1))throw Error("Paginação PNCP incompleta ou acima do limite; reduza o período");
+ for(const page of pages){
+  if(!page||page.totalRegistros!==n||page.totalPaginas!==expected||!Array.isArray(page.data)||expected>0&&n>0&&!page.data.length)throw Error("Página PNCP divergente");
+  for(const r of page.data){const key=r?.numeroControlePNCP||r?.numeroControle,date=String(r?.dataPublicacaoPncp||"").slice(0,10),org=r?.orgaoEntidade;
+   if(typeof key!=="string"||!/^\d{14}-2-\d{1,6}\/\d{4}$/.test(key)||!key.startsWith(buyer+"-")||org?.cnpj!==buyer||pncpDate(date)===null||date<start||date>end||seen.has(key))throw Error("Contrato fora do recorte ou repetido");
+   seen.add(key);total++;
+   const cid=r.tipoPessoaFornecedor==="PJ"?companyId(r.niFornecedor):"";
+   if(!cid)continue;identified++;if(cid!==supplier)continue;
+   const text=v=>typeof v==="string"?v:"";
+   rows.push({id:key,publication:date,buyer,organization:text(org.razaoSocial),supplier,supplierName:text(r.nomeRazaoSocialFornecedor),object:text(r.objetoContrato),value:Number.isFinite(r.valorGlobal)&&Number.isSafeInteger(Math.round(r.valorGlobal*100))?r.valorGlobal:null,city:text(r.unidadeOrgao?.nomeMunicipio),uf:text(r.unidadeOrgao?.ufSigla),start:text(r.dataVigenciaInicio),end:text(r.dataVigenciaFim)})
+  }
+ }
+ if(total!==n)throw Error("Total de contratos divergente: "+total+"/"+n);
+ return {total,identified,rows:rows.sort((a,b)=>b.publication.localeCompare(a.publication)||a.id.localeCompare(b.id))}
+}
 /* Only actual PNCP contract records carrying the same verified corporate identity. */
 function supplierContracts(d,city,id){
  if(companyId(id)!==id||!d||d.schema!==1||d.city!==city||!/^\d{7}$/.test(d.code)||!d.partitions||!d.orgs)throw Error("Base PNCP não validada");
@@ -214,4 +246,4 @@ function supplierContracts(d,city,id){
  return {total,identified,rows};
 }
 
-return {supplierCsv,supplierCsvSummary,supplierCsvActivity,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+return {supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
