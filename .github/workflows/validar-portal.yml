@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'app.js'
+      - 'diarias.js'
       - 'index.html'
       - 'style.css'
       - 'data-core.js'
@@ -25,6 +26,9 @@ jobs:
       - name: Testar funções e integridade do portal
         run: |
           node --check app.js
+          node --check diarias.js
+          node --test scripts/diarias.test.cjs
+          python3 scripts/update-diarias.py --self-test
           node --test scripts/data-core.test.cjs scripts/portal.test.cjs scripts/report-pdf.test.cjs
           python3 scripts/update-pncp.py --self-test
           node scripts/update-statewide.cjs --self-test
