@@ -131,3 +131,11 @@ test("Busca inversa PNCP: valor estimado distinto do contratual, fornecedor e va
  const result=C.reversePncpSearch(base,"mendonca",{target:50000000,first:2026,last:2026});assert.equal(result.examined,2);assert.equal(result.rows.length,2);assert.equal(result.rows.find(x=>x.kind==="Contrato PNCP").name,"EMPRESA");assert.equal(result.rows.find(x=>x.kind==="Edital PNCP").cnpj,"");
  r.numeroControlePNCP="00000000000000-2-1/2026";assert.throws(()=>C.reversePncpSearch(base,"mendonca",{target:50000000,first:2026,last:2026}));
 });
+
+test("Caderno: normaliza achado documental, rejeita URL insegura, CNPJ inválido e datas falsas",()=>{
+ const p={schema:1,kind:"Busca por valor",title:"Empenho localizado",municipality:"Mendonça",reference:"1491-2026",cnpj:"07694286000100",fields:[{label:"Valor",value:"R$ 500.000,00"}],tables:[{title:"Parcelas",head:["Data","Valor"],rows:[["08/05/2026","300000"],["13/07/2026","200000"]]}],timeline:[{date:"2026-05-08",event:"Valor Pago",reference:"1491-2026",cents:30000000}],sources:["https://transparencia.tce.sp.gov.br/municipio/mendonca/2026/despesas"],notes:["Pista, não confirmação"],portalVersion:"v1.16.0-central"};
+ const normalized=C.casePayload(p);assert.deepEqual(normalized,C.casePayload(normalized));assert.equal(C.caseIsoDate("08/05/2026"),"2026-05-08");assert.equal(C.caseIsoDate("31/02/2026"),null);
+ assert.throws(()=>C.casePayload({...p,sources:["javascript:alert(1)"]}));assert.throws(()=>C.casePayload({...p,sources:["https://tce.sp.gov.br.evil.com/"]}));assert.throws(()=>C.casePayload({...p,cnpj:"12345678900"}));assert.throws(()=>C.casePayload({...p,timeline:[{...p.timeline[0],date:"2026-02-30"}]}));assert.throws(()=>C.casePayload({...p,tables:[{...p.tables[0],rows:[["1"]]}]}));
+ const item={sha256:"a".repeat(64),capturedAt:"2026-12-20T18:00:00Z",review:"Pendente",comment:"",payload:normalized},c={id:"12345678-1234-1234-1234-123456789012",title:"Teste",notes:"Privadas",createdAt:item.capturedAt,updatedAt:item.capturedAt,items:[item]};
+ assert.deepEqual(C.validateResearchCase(c),c);assert.throws(()=>C.validateResearchCase({...c,items:[item,item]}));assert.throws(()=>C.validateResearchCase({...c,items:[{...item,review:"Irregularidade confirmada"}]}));assert.throws(()=>C.validateResearchCase({...c,items:[{...item,sha256:"Não é hash"}]}));
+});
