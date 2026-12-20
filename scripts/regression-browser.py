@@ -41,6 +41,10 @@ def route(r):
   y=int(re.search(r"data-(\d{4})\.js",url).group(1));r.fulfill(status=200,headers={"Access-Control-Allow-Origin":"*"},content_type="text/javascript",body=f"window.TCESP_ANNUAL_DATA[{y}]="+json.dumps(records(y,1))+";");return
  if "/updates/pncp/mendonca.json" in url or "/updates/compras-pncp/mendonca.json" in url:
   r.fulfill(json={"schema":1,"source":"compras" if "/compras-pncp/" in url else "pncp","city":"mendonca","code":"3529500","orgs":{"10558895000138":"MUNICIPIO TESTE"},"partitions":{"editais|3529500:6|2026-10-01":{"kind":"editais","selector":"3529500:6","start":"2026-10-01","end":"2026-12-20","extractedAt":"2026-12-20T00:00:00Z","count":1,"rows":[{"numeroControlePNCP":"10558895000138-1-1/2026","orgaoEntidade":{"cnpj":"10558895000138","razaoSocial":"MUNICIPIO TESTE","esferaId":"M"},"unidadeOrgao":{"codigoIbge":"3529500"},"modalidadeId":6,"dataPublicacaoPncp":"2026-12-15","objetoCompra":"EDITAL SINTÉTICO","valorTotalEstimado":123}]}}, "failures":{}});return
+ if "/updates/diarias/mendonca.json" in url:
+  source="https://transparencia.mendonca.sp.gov.br/transparencia/VersaoJson/Despesas/?ConectarExercicio=2026&Listagem=Diarias&DiaInicioPeriodo=01&MesInicialPeriodo=01&DiaFinalPeriodo=31&MesFinalPeriodo=12&Ano=2026&Empresa=1&MostraDadosConsolidado=False"
+  row={"emp":"1","liq":"1","order":"4","date":"2026-01-02","gross":1300,"cancelled":300,"name":"NOROMIX TESTE","role":"CARGO TESTE","org":"0201 - GABINETE","unit":"UNIDADE TESTE","element":"DIÁRIAS - CIVIL","category":"3.3.90.14.14","quantity":"","history":True,"topics":["Capacitação / evento"],"places":["Araçatuba"]}
+  r.fulfill(json={"schema":1,"city":"mendonca","entity":"1","years":{"2026":{"source":source,"sourceSha256":"a"*64,"checkedAt":"2026-12-20T00:00:00Z","count":1,"gross":1300,"cancelled":300,"rows":[row]}},"failures":{}});return
  if "/updates/statewide/catalog.json" in url:r.fulfill(json=state_catalog);return
  if "/updates/statewide/"+state_file in url:r.fulfill(content_type="application/json",body=state_bytes);return
  if url.startswith("https://pncp.gov.br/api/consulta/v1/contratos?"):
@@ -288,6 +292,16 @@ def run(browser,mobile=False):
  page.get_by_text("4 achado(s) com SHA-256 conferido.",exact=True).wait_for(timeout=120000)
  assert page.locator("[data-case-item]").count()==4
  assert page.locator("#caseSelect option").count()==2
+ choose(page,"diarias",mobile)
+ page.locator("#ano").select_option("2026");page.locator("#mes").select_option("0");page.locator("#orgao").select_option("Prefeitura")
+ page.locator("#q").fill("")
+ page.locator("[data-diarias-table]").wait_for(timeout=15000)
+ assert "Nº e nome coincidem" in page.locator("[data-diarias-table]").inner_text()
+ page.locator("[data-diarias-table] button").first.click()
+ assert "Detalhe orçamentário (OR)" in page.locator("[data-diarias-official]").inner_text()
+ assert "Araçatuba" in page.locator("[data-diarias-official]").inner_text()
+ with page.expect_download() as dl:page.locator("#csvBtn").click()
+ assert "NOROMIX TESTE" in Path(dl.value.path()).read_text(encoding="utf-8-sig")
  for t in ["receitas","gastos","diarias","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
