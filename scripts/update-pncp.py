@@ -41,7 +41,7 @@ def normalized(row,kind,selector,start,end):
         result.update(objetoContrato=string(row.get("objetoContrato")),valorGlobal=clean_money(row.get("valorGlobal")),tipoContrato={"nome":string((row.get("tipoContrato") or {}).get("nome"))},dataVigenciaInicio=string(row.get("dataVigenciaInicio")),dataVigenciaFim=string(row.get("dataVigenciaFim")))
         supplier=string(row.get("niFornecedor"))
         if row.get("tipoPessoaFornecedor")=="PJ" and re.fullmatch(r"\d{14}",supplier):
-            result.update(fornecedorCnpj=supplier)
+            result.update(fornecedorCnpj=supplier,fornecedorNome=string(row.get("nomeRazaoSocialFornecedor")))
     return result
 
 def api_get(kind,selector,start,end,page):
