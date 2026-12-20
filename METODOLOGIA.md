@@ -66,3 +66,9 @@ A coleta independente em `updates/compras-pncp/<município>.json` utiliza a API 
 ## Trilha documental do cruzamento de fornecedores (1.9.0)
 
 A consulta por CNPJ completo ou raiz apresenta pagamentos mês a mês e preserva a distinção entre competências consultadas e indisponíveis. Órgão Câmara é filtro explícito, com normalização de acentos. O anexo JSON inclui parâmetros, competências comuns, fontes, SHA-256 dos bytes recebidos (conferido contra o manifesto nas bases publicadas), datas, contagens e lançamentos do CNPJ, em centavos inteiros. O CSV contém os lançamentos individuais, não apenas os pagamentos líquidos. As respostas sob demanda têm hash calculado no navegador após o recebimento, sem certificado de completude, autoria ou autenticidade adicional. Não são mescladas com os dados locais nem com pagamentos federais.
+
+## Esfera administrativa nas licitações publicadas (1.9.1)
+
+A localização IBGE da unidade não identifica sua esfera administrativa. A fotografia publicada passa a filtrar somente pela esfera declarada no registro (M, E, F ou não identificada), antes de paginar. A contagem de todas as esferas permanece visível, assim como a cobertura temporal independente do filtro. A API direta continua sem filtro por esfera; a consulta de contratos continua vinculada ao CNPJ informado.
+
+A publicação de alterações de código reutiliza as bases já persistidas, evitando repetir as consultas externas em cada mudança de interface. A coleta permanece habilitada na rotina diária e na execução manual.

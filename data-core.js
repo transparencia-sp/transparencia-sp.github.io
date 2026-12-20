@@ -61,11 +61,12 @@ function commonAmendmentAuthors(d,ids,year=null,min=2){
 }
 /* PNCP publication-date coverage: a successful empty partition is distinct from a gap. */
 function pncpDate(value){if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;const t=Date.parse(value+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===value?t:null}
-function pncpSnapshotQuery(d,city,code,kind,selector,start,end,page=1){
+function pncpSnapshotQuery(d,city,code,kind,selector,start,end,page=1,sphere="all"){
  const day=86400000,first=pncpDate(start),last=pncpDate(end);
  if(first===null||last===null||first>last||(last-first)/day>364||!Number.isInteger(page)||page<1)throw Error("Informe período válido de até 365 dias.");
  if(!d||d.schema!==1||d.city!==city||d.code!==code||!/^\d{7}$/.test(code)||!d.partitions||typeof d.partitions!=="object"||!d.orgs||typeof d.orgs!=="object")throw Error("Base PNCP não validada.");
  if(kind==="editais"?!["6","8","9"].includes(selector)||!/^\d{7}$/.test(code):kind!=="contratos"||!/^\d{14}$/.test(selector))throw Error("Filtro PNCP inválido.");
+ if(!["all","M","E","F","unknown"].includes(sphere)||kind==="contratos"&&sphere!=="all")throw Error("Filtro de esfera inválido.");
  const target=kind==="editais"?code+":"+selector:selector,covered=new Set(),records=new Map(),ranges=[],failures=[];
  for(const [id,p] of Object.entries(d.partitions)){
   if(!p||p.kind!==kind||p.selector!==target)continue;
@@ -83,7 +84,9 @@ function pncpSnapshotQuery(d,city,code,kind,selector,start,end,page=1){
   ranges.push({start:p.start,end:p.end,extractedAt:p.extractedAt,count:p.count});
  }
  for(const p of Object.values(d.failures||{})){if(p?.kind===kind&&p.selector===target&&p.start<=end&&p.end>=start)failures.push({start:p.start,end:p.end,attemptedAt:p.attemptedAt,reason:String(p.reason||"indisponível")})}
- const rows=[...records.values()].sort((a,b)=>b.dataPublicacaoPncp.localeCompare(a.dataPublicacaoPncp)||a.numeroControlePNCP.localeCompare(b.numeroControlePNCP)),required=(last-first)/day+1,pages=Math.ceil(rows.length/20);
- return {rows:rows.slice((page-1)*20,page*20),totalRegistros:rows.length,totalPaginas:pages,covered:covered.size,required,ranges:ranges.sort((a,b)=>a.start.localeCompare(b.start)),failures,orgs:Object.entries(d.orgs).filter(([k,v])=>/^\d{14}$/.test(k)&&typeof v==="string")};
+ const sphereOf=r=>["M","E","F"].includes(r.orgaoEntidade?.esferaId)?r.orgaoEntidade.esferaId:"unknown";
+ const counts={M:0,E:0,F:0,unknown:0};for(const r of records.values())counts[sphereOf(r)]++;
+ const rows=[...records.values()].filter(r=>sphere==="all"||sphereOf(r)===sphere).sort((a,b)=>b.dataPublicacaoPncp.localeCompare(a.dataPublicacaoPncp)||a.numeroControlePNCP.localeCompare(b.numeroControlePNCP)),required=(last-first)/day+1,pages=Math.ceil(rows.length/20);
+ return {rows:rows.slice((page-1)*20,page*20),totalRegistros:rows.length,totalPaginas:pages,sphereCounts:counts,allRecords:records.size,covered:covered.size,required,ranges:ranges.sort((a,b)=>a.start.localeCompare(b.start)),failures,orgs:Object.entries(d.orgs).filter(([k,v])=>/^\d{14}$/.test(k)&&typeof v==="string")};
 }
 return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
