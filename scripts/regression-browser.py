@@ -59,7 +59,10 @@ def run(browser,mobile=False):
  doc=w.value;doc.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
  assert "NOROMIX TESTE" in doc.locator("body").inner_text() and ("Competências com registros" in doc.locator("body").inner_text() or "Cobertura" in doc.locator("body").inner_text())
  with doc.expect_download() as dw:doc.get_by_role("button",name="Baixar anexo JSON").click()
- data=Path(dw.value.path()).read_bytes();assert hashlib.sha256(data).hexdigest() in doc.locator("body").inner_text();doc.close()
+ data=Path(dw.value.path()).read_bytes();assert hashlib.sha256(data).hexdigest() in doc.locator("body").inner_text()
+ with doc.expect_download() as pw:doc.get_by_role("button",name="Baixar PDF formatado").click()
+ pdf=Path(pw.value.path()).read_bytes();assert pdf.startswith(b"%PDF-1.4") and pdf.endswith(b"%%EOF\n") and b"/Type /Page " in pdf and hashlib.sha256(data).hexdigest().encode().hex().encode() in pdf
+ doc.close()
  choose(page,"cruzar",mobile);page.locator('#crossSec [name="mode"]').select_option("root");page.locator('#crossSec [name="cnpj"]').fill("10558895");page.locator('#crossSec [name="end"]').select_option("1");page.locator('#crossSec button[type=submit]').click()
  row=page.locator('#crossSec [data-cross-city="mendonca"]');row.wait_for();assert row.get_attribute("data-cross-cents")=="251900"
  assert page.locator("[data-cross-monthly] td[data-paid-cents='251900']").count()==2
@@ -70,6 +73,12 @@ def run(browser,mobile=False):
  with page.expect_download() as dw:page.locator("[data-cross-ledger]").click()
  ledger=list(csv.reader(io.StringIO(Path(dw.value.path()).read_text(encoding="utf-8-sig")),delimiter=";"));assert len(ledger)==503 and ledger[1][4]=="10558895000138"
 
+ page.locator("[data-cross-radar]").click();page.locator("[data-radar-table]").wait_for(timeout=30000)
+ assert page.locator('[data-radar-id="10558895"]').count()==1
+ with page.expect_download() as dw:page.locator("[data-radar-json]").click()
+ radar=json.loads(Path(dw.value.path()).read_text());assert radar["commonMonths"]==[1];assert radar["rows"][0]["id"]=="10558895" and radar["rows"][0]["cents"]==503800
+ assert all(c["months"][0]["sha256"]==hashlib.sha256(pack(2026,1)).hexdigest() for c in radar["coverage"])
+ page.locator('[data-radar-id="10558895"] button').click();assert page.locator('#crossSec [name="cnpj"]').input_value()=="10558895"
  page.locator('#crossSec [name="cnpj"]').fill("123");assert row.count()==0
  page.locator('#crossSec button[type=submit]').click();assert "Informe CNPJ" in page.locator("[data-cross-status]").inner_text()
  choose(page,"comparar",mobile);page.locator("#peerCompare select[name=year]").select_option("2026")

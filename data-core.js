@@ -27,6 +27,34 @@ function supplierPayments(rows,id,org="Todos",mode="exact",includeLedger=false){
  }
  return {cents,count,matches,names:[...names],companies:[...companies],...(includeLedger?{ledger}:{})};
 }
+/* Only positive payment events establish presence; signed amounts include estornos. */
+function supplierMonth(rows,org="Todos",mode="exact"){
+ if(!["Todos","Prefeitura","Câmara"].includes(org)||!["exact","root"].includes(mode))throw Error("Filtro inválido");
+ const map=new Map();
+ for(const r of rows){
+  if(r.evento!=="Valor Pago")continue;
+  const o=String(r.orgao||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+  if(org==="Prefeitura"&&!o.includes("PREFEITURA")||org==="Câmara"&&!o.includes("CAMARA"))continue;
+  const c=companyId(r.fornecedorId);if(!c)continue;
+  const id=mode==="root"?c.slice(0,8):c,v=Math.round(r.valor*100);
+  if(!map.has(id))map.set(id,{id,cents:0,payments:0,positive:0,names:new Set(),companies:new Set()});
+  const g=map.get(id);if(!Number.isSafeInteger(v)||!Number.isSafeInteger(g.cents+v))throw Error("Valor inválido");
+  g.cents+=v;g.payments++;if(v>0)g.positive++;if(r.fornecedor)g.names.add(String(r.fornecedor));g.companies.add(c);
+ }
+ return [...map.values()].map(g=>({...g,names:[...g.names],companies:[...g.companies]}));
+}
+function commonSuppliers(packs,months){
+ if(packs.length<2||packs.length>4||new Set(packs.map(p=>p.id)).size!==packs.length)throw Error("Municípios inválidos");
+ const common=months.filter(m=>packs.every(p=>Array.isArray(p.months[m]))),map=new Map();
+ for(const p of packs)for(const m of common)for(const g of p.months[m]){
+  if(!map.has(g.id))map.set(g.id,{id:g.id,cents:0,names:new Set(),companies:new Set(),cities:{}});
+  const x=map.get(g.id),c=x.cities[p.id]??={cents:0,payments:0,positive:0};
+  if(!Number.isSafeInteger(c.cents+g.cents)||!Number.isSafeInteger(x.cents+g.cents))throw Error("Total inválido");
+  x.cents+=g.cents;c.cents+=g.cents;c.payments+=g.payments;c.positive+=g.positive;g.names.forEach(n=>x.names.add(n));g.companies.forEach(n=>x.companies.add(n));
+ }
+ const rows=[...map.values()].map(x=>({...x,names:[...x.names].sort(),companies:[...x.companies].sort(),citiesCount:Object.values(x.cities).filter(c=>c.positive>0).length})).filter(x=>x.citiesCount>=2).sort((a,b)=>b.citiesCount-a.citiesCount||b.cents-a.cents||a.id.localeCompare(b.id));
+ return {common,rows};
+}
 function stageTimeline(rows){
  const groups=new Map(),date=s=>{const a=/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})$/.exec(String(s||""))||/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(String(s||""));if(!a)return null;const iso=a[1].length===4?a[1]+"-"+a[2]+"-"+a[3]:a[3]+"-"+a[2]+"-"+a[1];const t=Date.parse(iso+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===iso?iso:null};
  for(const r of rows){if(!r.empenho||!r.orgao||!r.ano)continue;const id=r.fornecedorId||("NOME:"+(r.fornecedor||"(sem nome)")),k=JSON.stringify([r.ano,r.orgao,r.empenho,id]);let z=groups.get(k);if(!z){z={id,name:r.fornecedor||"(sem nome)",org:r.orgao,emp:r.empenho,year:r.ano,net:0,liq:0,paid:0,firstEmp:null,firstLiq:null,firstPaid:null,positiveEmp:0,positiveLiq:0,positivePaid:0,undatedEmp:0,undatedLiq:0};groups.set(k,z)}
@@ -89,4 +117,4 @@ function pncpSnapshotQuery(d,city,code,kind,selector,start,end,page=1,sphere="al
  const rows=[...records.values()].filter(r=>sphere==="all"||sphereOf(r)===sphere).sort((a,b)=>b.dataPublicacaoPncp.localeCompare(a.dataPublicacaoPncp)||a.numeroControlePNCP.localeCompare(b.numeroControlePNCP)),required=(last-first)/day+1,pages=Math.ceil(rows.length/20);
  return {rows:rows.slice((page-1)*20,page*20),totalRegistros:rows.length,totalPaginas:pages,sphereCounts:counts,allRecords:records.size,covered:covered.size,required,ranges:ranges.sort((a,b)=>a.start.localeCompare(b.start)),failures,orgs:Object.entries(d.orgs).filter(([k,v])=>/^\d{14}$/.test(k)&&typeof v==="string")};
 }
-return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+return {money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});

@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.9.1-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.10.0-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -1160,7 +1160,7 @@ function loadPncpSnapshot(source="pncp"){
  function snapshot(target,label,dossier=false){
   const sourceSet=new Set((dossier?["https://transparencia.tce.sp.gov.br/"]:generalSources[tab]||[]).filter(Boolean));
   const links=[...target.querySelectorAll("a[href]")].filter(visible);for(const a of links){const url=sourceUrl(a.href);if(url)sourceSet.add(url)}
-  const controls=[...target.querySelectorAll("input:not([type=file]),select,textarea")].filter(visible).map(x=>({label:clean(x.getAttribute("aria-label")||Array.from(x.closest("label")?.childNodes||[]).filter(n=>n.nodeType===3).map(n=>n.textContent).join(" ").trim()||x.name||x.id||"Controle"),value:x.type==="checkbox"?String(x.checked):x.tagName==="SELECT"?clean(x.selectedOptions[0]?.textContent||""):clean(x.value)}));
+  const controls=[...target.querySelectorAll("input:not([type=file]),select,textarea")].filter(x=>visible(x)&&(x.name!=="city"||x.checked)).map(x=>({label:clean(x.getAttribute("aria-label")||Array.from(x.closest("label")?.childNodes||[]).filter(n=>n.nodeType===3).map(n=>n.textContent).join(" ").trim()||x.name||x.id||"Controle"),value:x.type==="checkbox"?String(x.checked):x.tagName==="SELECT"?clean(x.selectedOptions[0]?.textContent||""):clean(x.value)}));
   const tables=[];let cells=0;
   if(!dossier&&["despesas","receitas","gastos"].includes(tab)){const data=fullTableData();cells=data.reduce((n,r)=>n+r.length,0);if(cells>60000)throw Error("A consulta excede 60 mil células; reduza o recorte ou exporte o CSV integral.");tables.push({caption:"Tabela integral do recorte (independente da paginação)",rows:data.map((r,i)=>({header:i===0,cells:r.map(text=>({text:clean(text),span:1}))}))});}
   for(const t of [...target.querySelectorAll("table")].filter(visible)){
@@ -1172,7 +1172,7 @@ function loadPncpSnapshot(source="pncp"){
    tables.push({caption:clean(t.caption?.innerText||block?.querySelector("h2,h3,h4")?.innerText||"Tabela "+(tables.length+1)),rows});
   }
   // Capture narrative text in document order without duplicating table data or hidden controls.
-  const lines=[];
+  const lines=[],metrics=[];
   const tags=new Set(["H1","H2","H3","H4","H5","P","SMALL","DT","DD","LI"]);
   const skip="table,form,button,select,input,textarea,canvas,svg,[hidden],.table-controls";
   const walk=e=>{
@@ -1184,15 +1184,15 @@ function loadPncpSnapshot(source="pncp"){
    for(const c of e.children)walk(c);
   };
   if(!dossier&&["painel","despesas","receitas","gastos","diarias","auditoria","comparar"].includes(tab)){
-   lines.push(clean($("#coverageNotice").innerText));if(!$("#financialSummary").hidden)walk($("#cards"));
+   lines.push(clean($("#coverageNotice").innerText));if(!$("#financialSummary").hidden)for(const c of $("#cards").querySelectorAll(".metric"))metrics.push({label:clean(c.querySelector("small")?.textContent),value:clean(c.querySelector("strong")?.textContent)});
   }
   walk(target);
   const selectLabel=id=>{const e=document.getElementById(id);return clean(e?.selectedOptions?.[0]?.textContent||e?.value||"Não informado")};
   const q=document.getElementById("q");
   const globalFilters={exercicio:selectLabel("ano"),mes:selectLabel("mes"),orgao:selectLabel("orgao"),pesquisa:clean(q?.value||"")||"Sem texto"};
-  const notes=["Reprodução local do conteúdo textual e tabular; nas tabelas principais do TCESP inclui todos os registros do recorte, independentemente da paginação (limite de 60 mil células). Outras consultas podem mostrar apenas a página atual; gráficos não são incluídos.","Os controles registram o estado atual da interface e podem não corresponder à última consulta externa executada; cotejar com os parâmetros e fontes exibidos nos resultados.","Valores e registros refletem a base disponível neste aparelho no momento da geração, inclusive eventuais importações locais. Ausência de registro não comprova inexistência do fato.","O relatório não é certidão oficial, auditoria, assinatura digital ou prova de autenticidade dos dados de origem.","O SHA-256 refere-se aos bytes UTF-8 do anexo JSON gerado conjuntamente, não aos bytes do PDF nem à integralidade da base oficial."];
+  const notes=["Reprodução local do conteúdo textual e tabular; nas tabelas principais do TCESP inclui todos os registros do recorte, independentemente da paginação (limite de 60 mil células). Outras consultas podem mostrar apenas a página atual; gráficos não são incluídos. O PDF direto usa fontes PDF padrão e representa caracteres não suportados por códigos Unicode; o anexo JSON preserva o texto original.","Os controles registram o estado atual da interface e podem não corresponder à última consulta externa executada; cotejar com os parâmetros e fontes exibidos nos resultados.","Valores e registros refletem a base disponível neste aparelho no momento da geração, inclusive eventuais importações locais. Ausência de registro não comprova inexistência do fato.","O relatório não é certidão oficial, auditoria, assinatura digital ou prova de autenticidade dos dados de origem.","O SHA-256 refere-se aos bytes UTF-8 do anexo JSON gerado conjuntamente, não aos bytes do PDF nem à integralidade da base oficial."];
   if(["pncp","precos","cruzar","emendas","eleitoral","pergunte"].includes(tab)&&!dossier)notes.push("Os filtros globais do TCESP são registrados apenas como contexto; a consulta desta aba possui parâmetros próprios.");
-  return {schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,scope:label,portal:"https://transparencia-sp.github.io/",globalFilters,controls,notes,lines,tables,sources:[...sourceSet].sort()};
+  return {schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:CITY.id,scope:label,portal:"https://transparencia-sp.github.io/",globalFilters,controls,notes,metrics,lines,tables,sources:[...sourceSet].sort()};
  }
  async function openReport(target,label,dossier=false){
   let pop;
@@ -1210,14 +1210,21 @@ function loadPncpSnapshot(source="pncp"){
    const meta=add(doc,doc.head,"meta");meta.setAttribute("charset","utf-8");
    const vp=add(doc,doc.head,"meta");vp.name="viewport";vp.content="width=device-width, initial-scale=1";
    add(doc,doc.head,"title",doc.title);
-   const css=add(doc,doc.head,"style");css.textContent="@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:13px/1.45 system-ui,sans-serif;color:#182433;background:white;max-width:1120px;margin:24px auto;padding:0 16px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;border-bottom:1px solid #a9b3bf;padding-bottom:4px;margin-top:20px}h3{font-size:14px}p,li{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:10px;margin:10px 0 18px;table-layout:auto}th,td{border:1px solid #aab3bc;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#eef1f4}thead{display:table-header-group}tr{break-inside:avoid}a{color:#164b78;overflow-wrap:anywhere}button{font:inherit;padding:8px 12px;margin:0 8px 8px 0}code{overflow-wrap:anywhere;font-size:11px}.toolbar{border-bottom:1px solid #c5cbd2;margin-bottom:15px;padding-bottom:8px}@media print{body{margin:0;padding:0;max-width:none}.toolbar{display:none}a{color:#182433;text-decoration:none}h2,h3{break-after:avoid}}";
+   const css=add(doc,doc.head,"style");css.textContent="@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:13px/1.45 system-ui,sans-serif;color:#182433;background:white;max-width:1120px;margin:24px auto;padding:0 16px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;border-bottom:1px solid #a9b3bf;padding-bottom:4px;margin-top:20px}h3{font-size:14px}p,li{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:10px;margin:10px 0 18px;table-layout:auto}th,td{border:1px solid #aab3bc;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#eef1f4}thead{display:table-header-group}tr{break-inside:avoid}a{color:#164b78;overflow-wrap:anywhere}button{font:inherit;padding:8px 12px;margin:0 8px 8px 0}code{overflow-wrap:anywhere;font-size:11px}.toolbar{border-bottom:1px solid #c5cbd2;margin-bottom:15px;padding-bottom:8px}.toolbar button:first-child{background:#096a70;color:white;border:0;border-radius:6px;font-weight:650}.toolbar p{font-size:12px;color:#526574}.report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:16px 0}.report-metrics div{padding:10px;border-left:3px solid #096a70;background:#f1f6f7;break-inside:avoid}.report-metrics small,.report-metrics strong{display:block}.report-metrics strong{font-size:15px;margin-top:4px}@media print{body{margin:0;padding:0;max-width:none}.toolbar{display:none}a{color:#182433;text-decoration:none}h2,h3{break-after:avoid}}";
    const body=doc.body,toolbar=add(doc,body,"div");toolbar.className="toolbar";
    const print=button(doc,toolbar,"Imprimir / salvar PDF",()=>pop.print());print.disabled=true;
-   const save=button(doc,toolbar,"Baixar anexo JSON",()=>{const url=URL.createObjectURL(new Blob([json],{type:"application/json;charset=utf-8"}));const a=doc.createElement("a");a.href=url;a.download=`transparencia-${CITY.id}-${p.generatedAt.slice(0,10)}.json`;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+   let verifiedDigest="";
+   const pdfStatus=add(doc,toolbar,"p","Preparando o anexo de integridade…");pdfStatus.setAttribute("role","status");
+   const pdfButton=button(doc,toolbar,"Baixar PDF formatado",()=>{
+    if(!verifiedDigest)return;
+    try{const r=PortalPDF.build(p,verifiedDigest);const url=URL.createObjectURL(new Blob([r.bytes],{type:"application/pdf"}));const a=doc.createElement("a");a.href=url;a.download=`transparencia-${p.municipalityId}-${p.generatedAt.slice(0,10)}.pdf`;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);pdfStatus.textContent="PDF gerado: "+r.pages+" página(s), A4 "+(r.landscape?"paisagem":"retrato")+". O anexo JSON preserva os dados originais."}catch(e){pdfStatus.textContent="PDF direto indisponível: "+e.message+" Use a opção de impressão ou o CSV."}
+   });pdfButton.disabled=true;toolbar.prepend(pdfButton);
+   const save=button(doc,toolbar,"Baixar anexo JSON",()=>{const url=URL.createObjectURL(new Blob([json],{type:"application/json;charset=utf-8"}));const a=doc.createElement("a");a.href=url;a.download=`transparencia-${p.municipalityId}-${p.generatedAt.slice(0,10)}.json`;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
    save.disabled=true;
    add(doc,body,"h1","Transparência SP | Relatório documental");
    add(doc,body,"p",p.municipality+" — "+p.scope+" · versão "+p.portalVersion);
    add(doc,body,"p","Gerado em: "+new Date(p.generatedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})+" | UTC: "+p.generatedAt);
+   if(p.metrics.length){const cards=add(doc,body,"div");cards.className="report-metrics";for(const m of p.metrics){const box=add(doc,cards,"div");add(doc,box,"small",m.label);add(doc,box,"strong",m.value)}}
    add(doc,body,"h2","Parâmetros e escopo");
    for(const [k,v] of Object.entries(p.globalFilters))add(doc,body,"p",k+": "+v);
    if(p.controls.length){add(doc,body,"h3","Controles exibidos na seção");for(const x of p.controls)add(doc,body,"p",x.label+": "+x.value)}
@@ -1228,8 +1235,8 @@ function loadPncpSnapshot(source="pncp"){
    }
    add(doc,body,"h2","Fontes e referências");for(const s of p.sources){const li=add(doc,body,"p"),a=add(doc,li,"a",s);a.href=s;a.target="_blank";a.rel="noopener noreferrer"}
    add(doc,body,"h2","Integridade do anexo");const digest=add(doc,body,"code","Calculando SHA-256…");
-   try{const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");digest.textContent="SHA-256 (JSON): "+hash}
-   catch(e){digest.textContent="SHA-256 indisponível neste navegador. Não foi possível verificar a integridade do anexo."}
+   try{const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");digest.textContent="SHA-256 (JSON): "+hash;verifiedDigest=hash;pdfButton.disabled=false;pdfStatus.textContent="PDF direto com paginação e layout A4 automático. O conteúdo original está disponível no JSON."}
+   catch(e){digest.textContent="SHA-256 indisponível neste navegador. Não foi possível verificar a integridade do anexo.";pdfStatus.textContent="PDF direto requer o hash do anexo. Utilize a impressão."}
    print.disabled=false;save.disabled=false;reportMessage("Relatório gerado em uma nova aba.",target);
   }catch(e){const msg="Não foi possível gerar o relatório: "+e.message;reportMessage(msg,target);if(pop&&!pop.closed)pop.document.body.textContent=msg}
  }
@@ -1428,6 +1435,46 @@ function loadPncpSnapshot(source="pncp"){
  form.addEventListener("input",()=>{if(!busy)invalidateCross()});
  form.addEventListener("change",()=>{if(!busy)invalidateCross()});
  form.elements.mode.addEventListener("change",()=>{const id=TCESPData.companyId(cnpj.value);if(form.elements.mode.value==="root"&&id)cnpj.value=id.slice(0,8);invalidateCross()});
+ const radar=host.querySelector("[data-cross-radar]");
+ radar.onclick=async()=>{
+  if(busy)return;invalidateCross();
+  const mode=form.elements.mode.value,selected=[...choices.querySelectorAll("input:checked")].map(x=>cities.find(c=>c.id===x.value)),year=Number(yr.value),first=+start.value,last=+end.value,org=form.elements.org.value;
+  if(selected.length<2||selected.length>4||first<1||last>12||first>last||year===now.getFullYear()&&last>now.getMonth()+1){status.textContent="Selecione 2 a 4 municípios e intervalo válido.";return}
+  busy=true;const inputs=[...form.elements];inputs.forEach(x=>x.disabled=true);
+  const months=Array.from({length:last-first+1},(_,i)=>first+i),packs=[];let done=0,total=months.length*selected.length;
+  status.textContent="Localizando fornecedores nas competências publicadas…";
+  try{
+   for(const c of selected){
+    let manifest=null;try{const d=await get("updates/"+c.id+"/manifest.json");if(d.schema===1&&d.municipio===c.id&&d.months)manifest=d}catch{}
+    const pack={id:c.id,name:c.nome,months:{},evidence:{}};packs.push(pack);
+    const queue=[...months];await Promise.all(Array.from({length:2},async()=>{while(queue.length){const m=queue.shift(),key=TCESPData.key(year,m),item=manifest?.months?.[key];try{
+     if(!item||item.file!==key+".json"||!/^[a-f0-9]{64}$/.test(item.sha256))throw Error("Competência não publicada");
+     const source=new URL("updates/"+c.id+"/"+item.file,location.href).href,bytes=await get(source,true),sha=await hash(bytes);
+     if(sha!==item.sha256)throw Error("Hash divergente");
+     const rows=TCESPData.validate(JSON.parse(new TextDecoder().decode(bytes)),year,m,item).despesas;
+     pack.months[m]=TCESPData.supplierMonth(rows,org,mode);
+     pack.evidence[m]={competencia:key,source,sha256:sha,sourceRows:rows.length,checkedAt:item.checkedAt||null};
+    }catch(e){pack.evidence[m]={competencia:key,status:"indisponível",reason:e.message||String(e)}}finally{done++;status.textContent="Radar: "+c.nome+" · "+done+"/"+total+" competências verificadas ou tentadas."}}}));
+   }
+   const result=TCESPData.commonSuppliers(packs,months),{common,rows}=result;
+   add("h3","Radar de fornecedores em comum — "+year,out);
+   add("p",selected.map(c=>c.nome).join(" · ")+" | "+org+" | "+(mode==="root"?"Raiz do CNPJ":"CNPJ completo")+".",out);
+   add("p",common.length?"Competências verificadas em todos os municípios: "+common.map(m=>TCESPData.key(year,m)).join(", ")+" ("+common.length+"/"+months.length+").":"Nenhuma competência verificada em todos os municípios. Comparação indisponível.",out);
+   add("p","Inclui apenas fornecedores com pelo menos um pagamento positivo em dois ou mais municípios no período comum. Valores líquidos nominais incluem estornos, inclusive nos municípios com apenas estornos. CNPJ validado; nomes auxiliares, sem inferência de irregularidade.",out);
+   const controls=add("div",null,out);controls.className="report-dossier-tools";
+   const evidence={schema:1,portalVersion:APP_VERSION,generatedAt:new Date().toISOString(),query:{year,first,last,org,mode,municipalities:selected.map(c=>({id:c.id,name:c.nome}))},commonMonths:common,coverage:packs.map(p=>({id:p.id,name:p.name,months:months.map(m=>p.evidence[m])})),rows,notes:["Somente competências publicadas e verificadas em todos os municípios; apenas CNPJ válido. Valores em centavos; estornos preservados. Pagamento positivo estabelece presença. Coincidência não comprova irregularidade."]};
+   const j=add("button","Baixar radar completo (JSON)",controls);j.type="button";j.dataset.radarJson="";j.onclick=()=>download("radar-fornecedores-"+year+".json",JSON.stringify(evidence,null,2));
+   const csv=add("button","Baixar radar completo (CSV)",controls);csv.type="button";csv.dataset.radarCsv="";csv.onclick=()=>{const lines=[["CNPJ ou raiz","Credor(es)","Estabelecimentos","Municípios com pagamentos positivos",...selected.map(c=>c.nome+" (R$ líquido)"),"Total líquido (R$)"]];for(const r of rows)lines.push([r.id,r.names.join(" / "),r.companies.join(" / "),r.citiesCount,...selected.map(c=>((r.cities[c.id]?.cents||0)/100).toFixed(2).replace(".",",")),(r.cents/100).toFixed(2).replace(".",",")]);download("radar-fornecedores-"+year+".csv","\ufeff"+lines.map(r=>r.map(csvQuote).join(";")).join("\n"),"text/csv;charset=utf-8")};
+   const visible=add("p","",out),label=add("label","Filtrar resultados por nome ou CNPJ ",out),q=add("input",null,label);q.type="search";q.placeholder="Nome ou CNPJ";
+   const wrap=add("div",null,out);wrap.style.overflowX="auto";const table=add("table",null,wrap);table.dataset.radarTable="";add("caption","Fornecedores em comum — resultado filtrado",table);const h=add("tr",null,add("thead",null,table));for(const k of ["CNPJ / raiz","Credor(es)","Municípios",...selected.map(c=>c.nome),"Total líquido"])add("th",k,h);const body=add("tbody",null,table);
+   const refresh=()=>{const n=TCESPData.supplierNameKey(q.value),d=q.value.replace(/\D/g,""),filtered=rows.filter(r=>!n||r.names.some(a=>TCESPData.supplierNameKey(a).includes(n))||d&&r.id.includes(d));body.replaceChildren();visible.textContent=filtered.length+" fornecedor(es) localizado(s); exibindo "+Math.min(100,filtered.length)+". CSV e JSON incluem todos os "+rows.length+" resultados.";for(const r of filtered.slice(0,100)){const tr=add("tr",null,body);tr.dataset.radarId=r.id;const td=add("td",null,tr),b=add("button",r.id,td);b.type="button";b.title="Preencher CNPJ e consultar lançamentos por fornecedor";b.onclick=()=>{cnpj.value=r.id;syncSupplierName(r.id);invalidateCross();cnpj.focus();cnpj.scrollIntoView({block:"center"})};add("td",r.names.join(" / ")||"—",tr);add("td",r.citiesCount+"/"+selected.length,tr);for(const c of selected)add("td",br(r.cities[c.id]?.cents||0),tr);add("td",br(r.cents),tr)}};
+   q.oninput=refresh;refresh();
+   add("h4","Cobertura e fontes verificadas",out);
+   const cw=add("div",null,out);cw.style.overflowX="auto";const ct=add("table",null,cw);add("caption","Competências e trilha de verificação",ct);const ch=add("tr",null,add("thead",null,ct));for(const k of ["Município","Competência","Situação","Fonte e SHA-256"])add("th",k,ch);const cb=add("tbody",null,ct);
+   for(const p of packs)for(const m of months){const e=p.evidence[m],tr=add("tr",null,cb);add("td",p.name,tr);add("td",e.competencia,tr);add("td",e.sha256?(common.includes(m)?"Verificada, usada":"Verificada, fora do recorte comum"):e.reason,tr);const td=add("td",null,tr);if(e.sha256){const a=add("a","Arquivo",td);a.href=e.source;a.target="_blank";a.rel="noopener noreferrer";add("div",e.sha256,td).style.overflowWrap="anywhere"}else add("span","—",td)}
+   status.textContent="Radar concluído: "+common.length+"/"+months.length+" competências comuns · "+rows.length+" fornecedores.";
+  }catch(e){out.replaceChildren();status.textContent="Radar indisponível: "+e.message}finally{busy=false;inputs.forEach(x=>x.disabled=false)}
+ };
  form.onsubmit=async e=>{e.preventDefault();if(busy)return;invalidateCross();const mode=form.elements.mode.value,raw=cnpj.value.trim(),id=mode==="root"?TCESPData.companyRoot(raw):TCESPData.companyId(raw),selected=[...choices.querySelectorAll("input:checked")].map(x=>cities.find(c=>c.id===x.value)),year=Number(yr.value),first=+start.value,last=+end.value,org=form.elements.org.value;if(!id||selected.length<2||selected.length>4||first<1||last>12||first>last||year===now.getFullYear()&&last>now.getMonth()+1){status.textContent="Informe CNPJ completo válido ou raiz de oito dígitos, 2 a 4 municípios e intervalo válido.";return}
  busy=true;const inputs=[...form.elements];inputs.forEach(x=>x.disabled=true);out.replaceChildren();amendmentCross.clear();amendmentCross.load(selected,year);const months=Array.from({length:last-first+1},(_,i)=>first+i),results=[];let done=0;const total=selected.length*months.length;status.textContent="Preparando consulta de "+total+" competências…";
  try{for(const c of selected){let manifest=null;try{const m=await get("updates/"+c.id+"/manifest.json");if(m.schema===1&&m.municipio===c.id&&m.months)manifest=m}catch{}const result={c,months:[],missing:[],live:[],count:0,matches:0,cents:0,names:new Set(),companies:new Set(),byMonth:{},evidence:{}};

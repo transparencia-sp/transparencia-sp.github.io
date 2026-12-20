@@ -7,6 +7,7 @@ on:
       - 'index.html'
       - 'style.css'
       - 'data-core.js'
+      - 'report-pdf.js'
       - 'municipios.js'
       - 'scripts/**'
       - '.github/workflows/**'
@@ -24,7 +25,7 @@ jobs:
       - name: Testar funções e integridade do portal
         run: |
           node --check app.js
-          node --test scripts/data-core.test.cjs scripts/portal.test.cjs
+          node --test scripts/data-core.test.cjs scripts/portal.test.cjs scripts/report-pdf.test.cjs
           python3 scripts/update-pncp.py --self-test
       - uses: actions/setup-python@v5
         with:
