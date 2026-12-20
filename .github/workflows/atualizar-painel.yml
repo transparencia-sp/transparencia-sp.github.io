@@ -15,6 +15,10 @@ on:
       - 'scripts/update.cjs'
       - 'scripts/build-supplier-index.cjs'
       - 'scripts/update-emendas.py'
+      - 'scripts/update-ibge.py'
+      - 'scripts/regression-browser.py'
+      - 'scripts/data-core.test.cjs'
+      - 'scripts/portal.test.cjs'
   workflow_dispatch:
     inputs:
       ano:
@@ -71,16 +75,23 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         run: python3 scripts/update-emendas.py
+      - name: Atualizar séries IBGE e códigos municipais
+        id: ibge
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 scripts/update-ibge.py
       - name: Registrar situação real das extrações
         if: always()
         env:
           TSE_OUTCOME: ${{ steps.tse.outcome }}
           CGU_OUTCOME: ${{ steps.cgu.outcome }}
+          IBGE_OUTCOME: ${{ steps.ibge.outcome }}
         run: |
           echo "### Extrações complementares" >> "$GITHUB_STEP_SUMMARY"
           echo "- TSE: $TSE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           echo "- CGU: $CGU_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$TSE_OUTCOME" = failure ] || [ "$CGU_OUTCOME" = failure ]; then
+          echo "- IBGE: $IBGE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$TSE_OUTCOME" = failure ] || [ "$CGU_OUTCOME" = failure ] || [ "$IBGE_OUTCOME" = failure ]; then
             echo "::warning::Uma extração complementar falhou; bases anteriores preservadas."
           fi
       - name: Gerar cadastro de fornecedores para busca por nome
@@ -133,6 +144,9 @@ jobs:
         run: |
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
+      - name: Regressão de navegador (dados sintéticos, desktop e celular)
+        continue-on-error: true
+        run: python3 scripts/regression-browser.py
       - name: Auditoria de navegação em Mendonça
         run: python3 scripts/audit-browser.py
       - uses: actions/upload-artifact@v4

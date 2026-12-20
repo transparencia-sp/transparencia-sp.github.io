@@ -1,0 +1,75 @@
+"""Deterministic integration checks; synthetic fixtures only, no external writes."""
+from playwright.sync_api import sync_playwright
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from threading import Thread
+from pathlib import Path
+import json, hashlib, csv, io, os, re
+root=Path(__file__).resolve().parent.parent
+os.chdir(root)
+class Quiet(SimpleHTTPRequestHandler):
+ def log_message(self,*args):pass
+server=ThreadingHTTPServer(("127.0.0.1",0),Quiet)
+Thread(target=server.serve_forever,daemon=True).start()
+port=server.server_address[1]
+base=f"http://127.0.0.1:{port}"
+def records(y,m):
+ common={"ano":y,"mesNum":m,"mes":"Janeiro","orgao":"PREFEITURA MUNICIPAL"}
+ ds=[{**common,"evento":"Valor Pago","empenho":f"{i}-{y}","fornecedorId":"CNPJ - PESSOA JURÍDICA - 10558895000138","fornecedor":"NOROMIX TESTE","data":f"02/01/{y}","valor":10} for i in range(250)]
+ ds += [{**common,"evento":"Valor Pago","empenho":f"F-{y}","fornecedorId":"CNPJ - PESSOA JURÍDICA - 10558895001100","fornecedor":"NOROMIX TESTE FILIAL","data":f"02/01/{y}","valor":19}]
+ return {"despesas":ds,"receitas":[{**common,"fonte":"TESTE","alinea":"TESTE","subalinea":"","aplicacao":"","valor":9999}]}
+def pack(y,m):return json.dumps(records(y,m),ensure_ascii=False,separators=(",",":")).encode()
+def manifest(city):
+ b=pack(2026,1);p=records(2026,1)
+ def stat(a):return {"count":len(a),"totalCents":sum(round(x["valor"]*100) for x in a)}
+ return {"schema":1,"municipio":city,"months":{"2026-01":{"file":"2026-01.json","sha256":hashlib.sha256(b).hexdigest(),"checkedAt":"2026-12-18T00:00:00Z",**{k:stat(v) for k,v in p.items()}}}}
+def route(r):
+ url=r.request.url
+ if "raw.githubusercontent.com" in url and "data-" in url:
+  y=int(re.search(r"data-(\d{4})\.js",url).group(1));r.fulfill(status=200,headers={"Access-Control-Allow-Origin":"*"},content_type="text/javascript",body=f"window.TCESP_ANNUAL_DATA[{y}]="+json.dumps(records(y,1))+";");return
+ if "/updates/" in url:
+  if "manifest.json" in url:
+   city=re.search(r"/updates/([^/]+)/",url).group(1);r.fulfill(json=manifest(city));return
+  if "2026-01.json" in url:r.fulfill(status=200,content_type="application/json",body=pack(2026,1));return
+  if "suppliers.json" in url:r.fulfill(json={"schema":1,"coverage":{"mendonca":{}},"suppliers":[{"id":"10558895000138","names":["NOROMIX TESTE"],"cities":["mendonca"]}]});return
+  if "ibge.json" in url:r.fulfill(json={"schema":1,"cities":{"mendonca":{"code":"3529500","population":{"2026":5000},"census":False,"extractedAt":"2026-12-18"},"sao-jose-do-rio-preto":{"code":"3549805","population":{"2026":500000},"census":False,"extractedAt":"2026-12-18"}},"ipca":{"series":{"202601":10000},"extractedAt":"2026-12-18"}});return
+  r.fulfill(status=404);return
+ if not url.startswith(base):r.abort();return
+ r.continue_()
+def choose(page,t,mobile=False):
+ if mobile:page.locator("#moduleSelect").select_option(t)
+ else:page.locator(f'nav [data-tab="{t}"]').click()
+def run(browser,mobile=False):
+ context=browser.new_context(viewport={"width":390 if mobile else 1365,"height":844 if mobile else 900},accept_downloads=True)
+ context.route("**/*",route);page=context.new_page();errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
+ page.goto(base+"/?municipio=mendonca");page.wait_for_function("document.querySelector('#status').textContent.includes('v1.7.0-central')")
+ assert "1/12" in page.locator("#coverageNotice").inner_text()
+ assert "Receita − empenho líquido" not in page.locator("#cards").inner_text()
+ page.locator("#orgao").select_option("Todos");assert "Receita − empenho líquido" in page.locator("#cards").inner_text()
+ page.locator("#mes").select_option("11");assert "Indisponível" in page.locator("#cards").inner_text() and "Dados indisponíveis" in page.locator("#painel").inner_text()
+ page.locator("#mes").select_option("1");page.locator("#orgao").select_option("Prefeitura")
+ choose(page,"despesas",mobile);assert page.locator("#tbody tr").count()==100;page.locator("#tableNext").click();assert "101–200" in page.locator("#tablePageInfo").inner_text()
+ with page.expect_download() as a:page.locator("#csvBtn").click()
+ body=Path(a.value.path()).read_text(encoding="utf-8-sig");assert len(list(csv.reader(io.StringIO(body),delimiter=";")))==252
+ page.locator("#q").fill("10.558.895/0001-38");page.wait_for_function("document.querySelector('#tablePageInfo').textContent.includes('250 registros')")
+ page.locator("#q").fill("");choose(page,"painel",mobile)
+ with page.expect_popup() as w:page.locator("#quickReport").click()
+ doc=w.value;doc.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ assert "NOROMIX TESTE" in doc.locator("body").inner_text() and ("Competências com registros" in doc.locator("body").inner_text() or "Cobertura" in doc.locator("body").inner_text())
+ with doc.expect_download() as dw:doc.get_by_role("button",name="Baixar anexo JSON").click()
+ data=Path(dw.value.path()).read_bytes();assert hashlib.sha256(data).hexdigest() in doc.locator("body").inner_text();doc.close()
+ choose(page,"cruzar",mobile);page.locator('#crossSec [name="mode"]').select_option("root");page.locator('#crossSec [name="cnpj"]').fill("10558895");page.locator('#crossSec [name="end"]').select_option("1");page.locator('#crossSec button[type=submit]').click()
+ row=page.locator('#crossSec [data-cross-city="mendonca"]');row.wait_for();assert row.get_attribute("data-cross-cents")=="251900"
+ page.locator('#crossSec [name="cnpj"]').fill("123");assert row.count()==0
+ page.locator('#crossSec button[type=submit]').click();assert "Informe CNPJ" in page.locator("[data-cross-status]").inner_text()
+ choose(page,"comparar",mobile);page.locator("#peerCompare select[name=year]").select_option("2026")
+ for box in page.locator("#peerCompare input[type=checkbox]").all():box.set_checked(box.get_attribute("value") in ["mendonca","sao-jose-do-rio-preto"])
+ page.locator("#peerCompare button[type=submit]").click();page.locator("#peerCompare table").wait_for(timeout=30000);assert "1/12 competências comuns" in page.locator("#peerCompare").inner_text()
+ for t in ["receitas","gastos","diarias","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
+ assert not errors,errors
+ if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
+ print("PASS", "mobile" if mobile else "desktop", "cobertura, cartões, paginação, CSV integral, CNPJ, relatório/hash, cruzamento, comparação, 15 seções")
+ context.close()
+with sync_playwright() as p:
+ browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN") or None,headless=True,args=["--no-sandbox"])
+ try:run(browser);run(browser,True)
+ finally:browser.close();server.shutdown()
