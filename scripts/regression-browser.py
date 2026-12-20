@@ -196,8 +196,15 @@ def run(browser,mobile=False):
  assert "250 correspondência(s)" in page.locator("[data-value-status]").inner_text()
  with page.expect_download() as dw:page.locator("[data-value-csv]").click()
  assert len(list(csv.reader(io.StringIO(Path(dw.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==251
+ first_value=page.locator('[data-value-table] tbody tr').first
+ first_value.locator("[data-case-save]").click()
+ first_value.get_by_text("Guardado no caso",exact=False).wait_for()
+ first_value.locator("[data-case-save]").click()
+ first_value.get_by_text("Este achado já está",exact=False).wait_for()
  page.locator('[data-value-table] tbody tr').first.get_by_role("button",name="Raio-X do empenho").click()
  page.locator("[data-commitment-events]").first.wait_for()
+ page.locator("#commitmentViewer [data-case-save]").first.click()
+ page.locator("#commitmentViewer").get_by_text("Guardado no caso",exact=False).wait_for()
  choose(page,"valor",mobile)
  page.locator('#valueForm [name=amount]').fill("2.500,00")
  page.locator('#valueForm [name=supplier]').check()
@@ -209,6 +216,8 @@ def run(browser,mobile=False):
  with page.expect_popup() as w:page.locator("[data-value-report]").click()
  report=w.value;report.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
  assert "2.500,00" in report.locator("body").inner_text()
+ report.get_by_role("button",name="Guardar relatório no caderno").click()
+ report.get_by_text("Guardado no caso",exact=False).wait_for()
  with report.expect_download() as dp:report.get_by_role("button",name="Baixar PDF formatado").click()
  assert Path(dp.value.path()).read_bytes().startswith(b"%PDF-1.4")
  report.close()
@@ -223,10 +232,47 @@ def run(browser,mobile=False):
  page.locator('#valueForm [name=tolerance]').select_option("1")
  page.locator('#valueForm button[type=submit]').click()
  page.locator('[data-value-table] tbody tr[data-value-kind="Edital PNCP"]').wait_for()
+ page.locator('[data-value-table] tbody tr[data-value-kind="Edital PNCP"] [data-case-save]').click()
+ page.locator('[data-value-table]').get_by_text("Guardado no caso",exact=False).wait_for()
+ choose(page,"caderno",mobile)
+ assert page.locator("[data-case-item]").count()==4
+ page.get_by_text("4 achado(s) com SHA-256 conferido.",exact=True).wait_for()
+ page.locator("[data-case-title]").fill("Caso de teste")
+ page.locator("[data-case-notes]").fill("Verificar documentos do contrato.")
+ page.locator("[data-case-notes-save]").click()
+ page.locator("[data-case-review]").first.select_option("Solicitar documentos")
+ page.locator("[data-case-comment]").first.fill("Verificar nota de empenho.")
+ page.locator("[data-case-review-save]").first.click()
+ page.get_by_text("4 achado(s) com SHA-256 conferido.",exact=True).wait_for()
+ with page.expect_download() as dw:page.locator("[data-case-export]").click()
+ backup=Path(dw.value.path()).read_bytes();c=json.loads(backup)
+ assert c["type"]=="transparencia-sp-case" and c["case"]["title"]=="Caso de teste"
+ assert c["case"]["notes"]=="Verificar documentos do contrato." and len(c["case"]["items"])==4
+ assert c["case"]["items"][0]["review"]=="Solicitar documentos"
+ for item in c["case"]["items"]:
+  assert hashlib.sha256(json.dumps(item["payload"],ensure_ascii=False,separators=(",",":")).encode()).hexdigest()==item["sha256"]
+ with page.expect_popup() as wp:page.locator("[data-case-report]").click()
+ report=wp.value;report.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ assert "Caso de teste" in report.locator("body").inner_text()
+ assert "Verificar documentos do contrato." in report.locator("body").inner_text()
+ with report.expect_download() as dp:report.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dp.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ report.close()
+ c["case"]["items"][0]["payload"]["title"]="Alterado"
+ page.locator("[data-case-import]").set_input_files({"name":"alterado.json","mimeType":"application/json","buffer":json.dumps(c).encode()})
+ page.get_by_text("Importação recusada:",exact=False).wait_for()
+ assert page.locator("#caseSelect option").count()==1
+ page.locator("[data-case-import]").set_input_files({"name":"copia.json","mimeType":"application/json","buffer":backup})
+ page.get_by_text("Cópia importada e hashes verificados.",exact=True).wait_for()
+ assert page.locator("#caseSelect option").count()==2
+ page.reload()
+ page.get_by_text("4 achado(s) com SHA-256 conferido.",exact=True).wait_for(timeout=120000)
+ assert page.locator("[data-case-item]").count()==4
+ assert page.locator("#caseSelect option").count()==2
  for t in ["receitas","gastos","diarias","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
- print("PASS", "mobile" if mobile else "desktop", "cobertura, cartões, paginação, CSV integral, CNPJ, relatório/hash, cruzamento, comparação, PNCP parcial/indisponível, busca reversa por valor, 16 seções")
+ print("PASS", "mobile" if mobile else "desktop", "cobertura, cartões, paginação, CSV integral, CNPJ, relatório/hash, cruzamento, comparação, PNCP parcial/indisponível, busca reversa por valor, caderno privado, 17 seções")
  context.close()
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN") or None,headless=True,args=["--no-sandbox"])

@@ -309,4 +309,40 @@ function reversePncpSearch(d,city,{target,tolerance=0,first,last}){
  return {rows:hits.sort(amountOrder),examined,withoutValue,partitions}
 }
 
-return {amountCents,valueBounds,reverseExpenseSearch,reversePncpSearch,supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+/* Canonical local research evidence. The digest covers this normalized payload,
+ * not user notes, capture time or external authenticity. No executable content. */
+function caseSource(raw){
+ if(typeof raw!=="string"||raw.length>2000)throw Error("Fonte inválida");
+ const u=new URL(raw),h=u.hostname.toLowerCase();
+ if(u.protocol!=="https:"||u.username||u.password||!(h==="github.com"||h==="raw.githubusercontent.com"||h==="transparencia-sp.github.io"||h==="brasilapi.com.br"||h.endsWith(".gov.br")||h==="gov.br"))throw Error("Fonte não autorizada");
+ return u.href
+}
+function casePayload(raw){
+ const str=(v,max,required=false)=>{if(typeof v!=="string"||v.length>max||required&&!v.trim())throw Error("Campo do achado inválido");return v};
+ const arr=(v,max)=>{if(!Array.isArray(v)||v.length>max)throw Error("Achado excede os limites");return v};
+ if(!raw||raw.schema!==1||!["Busca por valor","Raio-X do empenho","Edital PNCP","Contrato PNCP","Relatório documental"].includes(raw.kind))throw Error("Tipo de achado inválido");
+ const fields=arr(raw.fields,40).map(x=>({label:str(x?.label,150,true),value:str(x?.value,8000)}));
+ const tables=arr(raw.tables,25).map(t=>{
+  const head=arr(t?.head,20).map(s=>str(s,300,true));if(!head.length)throw Error("Tabela sem colunas");
+  return {title:str(t.title,300,true),head,rows:arr(t.rows,1000).map(row=>{if(arr(row,20).length!==head.length)throw Error("Tabela divergente");return row.map(s=>str(s,10000))})}
+ });
+ const timeline=arr(raw.timeline,1000).map(t=>{
+  if(pncpDate(t?.date)===null||t.cents!==null&&!Number.isSafeInteger(t.cents))throw Error("Evento cronológico inválido");
+  return {date:t.date,event:str(t.event,200,true),reference:str(t.reference,300),cents:t.cents}
+ });
+ const p={schema:1,kind:raw.kind,title:str(raw.title,300,true),municipality:str(raw.municipality,200,true),reference:str(raw.reference,300),cnpj:raw.cnpj===""?"":companyId(raw.cnpj),fields,tables,timeline,sources:[...new Set(arr(raw.sources,100).map(caseSource))],notes:arr(raw.notes,30).map(s=>str(s,4000)),portalVersion:str(raw.portalVersion,80,true)};
+ if(raw.cnpj&&!p.cnpj||!p.sources.length)throw Error("CNPJ ou fonte não validado");
+ if(new TextEncoder().encode(JSON.stringify(p)).byteLength>250000)throw Error("Achado acima de 250 KB; exporte o relatório integral ou guarde um item menor");
+ return p
+}
+function caseIsoDate(value){
+ const s=String(value??"").trim(),m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s),v=m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):s.slice(0,10);return pncpDate(v)===null?null:v
+}
+function validateResearchCase(c){
+ if(!c||typeof c.id!=="string"||!/^[a-zA-Z0-9-]{12,80}$/.test(c.id)||typeof c.title!=="string"||!c.title.trim()||c.title.length>150||typeof c.notes!=="string"||c.notes.length>20000||!Number.isFinite(Date.parse(c.createdAt))||!Number.isFinite(Date.parse(c.updatedAt))||!Array.isArray(c.items)||c.items.length>100)throw Error("Caderno inválido ou acima dos limites");
+ const seen=new Set();
+ const items=c.items.map(x=>{if(!x||!/^[0-9a-f]{64}$/.test(x.sha256)||seen.has(x.sha256)||!Number.isFinite(Date.parse(x.capturedAt))||!["Pendente","Conferido","Solicitar documentos"].includes(x.review)||typeof x.comment!=="string"||x.comment.length>4000)throw Error("Registro do caderno inválido ou duplicado");seen.add(x.sha256);return {sha256:x.sha256,capturedAt:x.capturedAt,review:x.review,comment:x.comment,payload:casePayload(x.payload)}});
+ return {id:c.id,title:c.title.trim(),notes:c.notes,createdAt:c.createdAt,updatedAt:c.updatedAt,items}
+}
+
+return {caseSource,casePayload,caseIsoDate,validateResearchCase,amountCents,valueBounds,reverseExpenseSearch,reversePncpSearch,supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
