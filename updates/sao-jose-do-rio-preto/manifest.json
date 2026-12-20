@@ -618,14 +618,14 @@
     },
     "2026-11": {
       "status": "indisponivel",
-      "at": "2026-12-20T14:41:29.535Z",
+      "at": "2026-12-20T15:15:26.390Z",
       "reason": "receitas: resposta sem registros"
     },
     "2026-12": {
       "status": "indisponivel",
-      "at": "2026-12-20T14:41:30.129Z",
+      "at": "2026-12-20T15:15:26.991Z",
       "reason": "receitas: resposta sem registros"
     }
   },
-  "checkedAt": "2026-12-20T14:41:30.129Z"
+  "checkedAt": "2026-12-20T15:15:26.991Z"
 }
