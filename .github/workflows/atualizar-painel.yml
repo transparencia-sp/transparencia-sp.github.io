@@ -132,7 +132,8 @@ jobs:
         run: python3 scripts/update-diarias.py
       - name: Registrar situação das diárias
         if: always()
-        run: echo "- Diárias municipais: ${{ steps.diarias.outcome }} (última base válida preservada)" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "- Diárias municipais: ${{ steps.diarias.outcome }} (última base válida preservada)" >> "$GITHUB_STEP_SUMMARY"
       - name: Gerar cadastro de fornecedores para busca por nome
         run: node scripts/build-supplier-index.cjs
       - name: Atualizar fotografias estaduais de fornecedores TCESP (lote limitado)
