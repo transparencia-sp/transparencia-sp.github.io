@@ -54,3 +54,25 @@ button,.file{font:inherit;font-size:13px;font-weight:650;background:#e8eff1;colo
 @media(max-width:760px){.portal-header{min-height:64px;padding:10px max(12px,env(safe-area-inset-left));gap:10px}.brand-mark{width:37px;height:37px}.brand-mark svg{width:22px;height:22px}.portal-header b{font-size:17px}.portal-header small{font-size:10px}.portal-header .version-badge{font-size:9px;padding:3px 5px}.home-link{padding:6px 8px;font-size:11px}main{padding:12px}.portal-layout{display:block}.portal-sidebar{position:static;max-height:none;padding:0;margin:0 0 16px;overflow:visible}.portal-sidebar nav,.sidebar-note{display:none}.module-picker{display:block;font-size:12px;margin:0}.module-picker select{max-width:none;width:100%;font-size:16px;background:white;border-color:#adc6cb}.workspace-hero{margin-bottom:14px;align-items:flex-start}.workspace-hero h1{font-size:25px}.workspace-hero p{font-size:12px}.workspace-hero .eyebrow{font-size:10px}.hero-action{font-size:12px;min-height:40px;padding:9px;gap:5px}.hero-action svg{width:16px}.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:10px}.controls .municipio-control,.controls .grow,.filter-advanced{grid-column:1/-1;min-width:0}.controls select{width:100%;min-width:0;font-size:16px}.controls input{font-size:16px}.advanced-actions>*{flex:1}.section-kicker{display:block;margin:18px 0 9px}.section-kicker span{display:block;margin-top:3px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{padding:12px;min-height:85px}.metric strong{font-size:16px}.metric small{font-size:11px}.portal-workspace>section[id]:not(#painel):not(#tableSec):not(#analysisScope):not(#cards):not(#financialSummary)>div.card{padding:14px!important}.chartcard,.rank,.audit-section,.travel-table{padding:13px}.chartbox{height:300px}.portal-workspace section[id] form{padding:12px}.portal-workspace section[id] form label{max-width:100%;flex:1 1 140px}.portal-workspace section[id] form input,.portal-workspace section[id] form select{max-width:100%;min-width:0;font-size:16px}.portal-workspace section[id] form button[type=submit]{flex:1 1 100%}.detail-table td,.detail-table th,th,td{padding:9px 10px}#municipalHome{margin:16px auto;padding:0 12px}.home-hero{padding:27px 22px;border-radius:17px}.home-hero p:not(.eyebrow){font-size:14px}.home-directory .section-kicker h2{font-size:20px}#municipalLinks{grid-template-columns:1fr}.home-search input{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 @media print{.portal-header,.portal-sidebar,.hero-action,.controls,.tools,.coverage-disclosure,.operational-card{display:none!important}.portal-layout{display:block}main{max-width:none;padding:0}.card{box-shadow:none}}
+
+/* Coverage, pagination and readable results */
+.coverage-notice{display:grid;gap:.35rem;padding:12px 16px;border-left:4px solid #167d85;margin:12px 0;color:#17324d;background:#f1fbfa}
+.coverage-notice.coverage-warning{background:#fff8e8;border-left-color:#b97714;color:#68440d}
+.coverage-notice small{font-size:.84rem}
+.table-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:12px 14px}
+.table-controls label{display:flex;flex-direction:column;gap:4px;font-size:.82rem}
+.table-controls span{font-size:.86rem;flex:1;min-width:150px}
+.table-sort{background:transparent!important;color:inherit!important;border:0!important;padding:5px 2px!important;box-shadow:none!important;text-align:left;font-weight:600;white-space:nowrap}
+.table-note{font-size:.82rem;padding:0 14px;color:#536572}
+#tableSec .tablewrap{max-height:650px;overflow:auto}
+#tableSec th{position:sticky;top:0;z-index:1}
+#crossSec form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#crossSec form>div,#crossSec form>fieldset{flex-basis:100%}
+#crossSec form>label{display:flex;flex-direction:column;gap:4px}
+@media(max-width:640px){.table-controls span{flex-basis:100%}.coverage-notice{padding:10px}.table-controls{gap:8px}.table-sort{font-size:.78rem}#crossSec form>label{width:100%}}
+.peer-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.peer-controls fieldset{flex-basis:100%;border:1px solid #dce5e8;border-radius:9px;padding:12px}
+.peer-cities{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.peer-controls label{font-size:.84rem}
+
+.chart-data-legend{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}.chart-data-legend li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;align-items:start;font-size:.8rem;overflow-wrap:anywhere}.chart-swatch{width:12px;height:12px;border-radius:3px;margin-top:3px}.chart-data-legend strong{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}@media(max-width:480px){.chart-data-legend li{grid-template-columns:12px minmax(0,1fr)}.chart-data-legend strong{grid-column:2;text-align:left}}
