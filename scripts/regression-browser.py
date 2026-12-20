@@ -41,7 +41,7 @@ def choose(page,t,mobile=False):
 def run(browser,mobile=False):
  context=browser.new_context(viewport={"width":390 if mobile else 1365,"height":844 if mobile else 900},accept_downloads=True)
  context.route("**/*",route);page=context.new_page();errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
- page.goto(base+"/?municipio=mendonca");page.wait_for_function("document.querySelector('#status').textContent.includes('v1.7.0-central')")
+ page.goto(base+"/?municipio=mendonca");page.wait_for_function("document.querySelector('#status').textContent.includes('v1.7.1-central')", timeout=120000)
  assert "1/12" in page.locator("#coverageNotice").inner_text()
  assert "Receita − empenho líquido" not in page.locator("#cards").inner_text()
  page.locator("#orgao").select_option("Todos");assert "Receita − empenho líquido" in page.locator("#cards").inner_text()

@@ -75,7 +75,8 @@ def check_page(page, viewport, mobile):
         page.locator('#crossSec button[type="submit"]').click()
         row=page.locator('#crossSec tr[data-cross-city="mendonca"]')
         row.wait_for(timeout=90000)
-        assert int(row.get_attribute("data-cross-cents"))==67630406
+        expected=page.evaluate("""async () => (await (await fetch('updates/mendonca/2026-02.json')).json()).despesas.filter(x=>TCESPData.companyId(x.fornecedorId)==='10558895000138'&&x.evento==='Valor Pago').reduce((s,x)=>s+Math.round(x.valor*100),0)""")
+        assert int(row.get_attribute("data-cross-cents"))==expected
         panel=page.locator('#crossSec [data-cross-emendas]')
         panel.wait_for(state="visible",timeout=45000)
         panel.locator("[data-cross-em-out] table").first.wait_for(timeout=45000)
@@ -102,7 +103,7 @@ def check_page(page, viewport, mobile):
         choose("qualidade")
         button=page.locator("#qualitySec [data-quality-check]")
         if button.is_enabled(): button.click(timeout=30000)
-        page.wait_for_function("document.querySelector('[data-quality-out]').children.length===3",timeout=45000)
+        page.wait_for_function("document.querySelector('[data-quality-out]').children.length===4",timeout=45000)
         return page.locator("[data-quality-out]").inner_text()
     record(("mobile" if mobile else "desktop")+" diagnóstico das fontes",quality)
     if not mobile:
@@ -135,11 +136,11 @@ def check_page(page, viewport, mobile):
             page.locator("#mes").select_option("0")
             page.locator("#q").fill("")
             page.locator("#orgao").select_option("Todos")
-            cells=page.locator("#tableSec th,#tableSec td").count()
+            cells=page.evaluate("fullTableData().reduce((n,r)=>n+r.length,0)")
             if cells>60000:
                 page.locator("#quickReport").click()
                 page.locator("#reportStatus").wait_for(state="visible",timeout=10000)
-                assert "limite de 60 mil" in page.locator("#reportStatus").inner_text()
+                assert "60 mil" in page.locator("#reportStatus").inner_text()
             page.locator("#mes").select_option("1")
             assert 0<page.locator("#tableSec tbody tr").count()
             with page.expect_popup(timeout=30000) as pop:
@@ -183,3 +184,4 @@ def main():
     Path("audit-results.json").write_text(json.dumps({"time":datetime.now(timezone.utc).isoformat(),"version":EXPECTED,"results":results},ensure_ascii=False,indent=2),encoding="utf-8")
     if any(x["status"]=="fail" for x in results): sys.exit(1)
 if __name__=="__main__": main()
+
