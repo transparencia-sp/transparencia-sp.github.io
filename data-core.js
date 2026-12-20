@@ -10,7 +10,23 @@ function replace(db,pack,y,m){validate(pack,y,m);for(const t of ['despesas','rec
 function fillMissing(db,pack){for(const t of ['despesas','receitas']){const existing=new Set(db[t].map(x=>key(x.ano,x.mesNum)));db[t]=db[t].concat(pack[t].filter(x=>!existing.has(key(x.ano,x.mesNum))))}return db}
 function companyId(value){let s=String(value??"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();s=s.replace(/^CNPJ\s*-\s*PESSOA JURIDICA\s*-\s*/,"");if(!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(s))return "";const d=s.replace(/\D/g,"");if(/^(\d)\1{13}$/.test(d))return "";const digit=(p,w)=>{const r=[...p].reduce((n,v,i)=>n+Number(v)*w[i],0)%11;return r<2?0:11-r};return digit(d.slice(0,12),[5,4,3,2,9,8,7,6,5,4,3,2])===+d[12]&&digit(d.slice(0,13),[6,5,4,3,2,9,8,7,6,5,4,3,2])===+d[13]?d:""}
 function companyRoot(value){const s=String(value??"").trim();if(/^\d{8}$/.test(s))return s;const full=companyId(s);return full?full.slice(0,8):""}
-function supplierPayments(rows,id,org="Todos",mode="exact"){if(!id||(mode==="root"?companyRoot(id)!==id||id.length!==8:mode!=="exact"||companyId(id)!==id))throw Error("CNPJ inválido");let cents=0,count=0,matches=0,names=new Set(),companies=new Set();for(const r of rows){const o=String(r.orgao||"").toUpperCase();if(org==="Prefeitura"&&!o.includes("PREFEITURA"))continue;const cid=companyId(r.fornecedorId);if(!cid||(mode==="root"?cid.slice(0,8)!==id:cid!==id))continue;matches++;companies.add(cid);if(r.fornecedor)names.add(String(r.fornecedor));if(r.evento!=="Valor Pago")continue;const v=Math.round(r.valor*100);if(!Number.isSafeInteger(v)||!Number.isSafeInteger(cents+v))throw Error("Valor inválido");cents+=v;count++}return {cents,count,matches,names:[...names],companies:[...companies]}}
+function supplierPayments(rows,id,org="Todos",mode="exact",includeLedger=false){
+ if(!id||(mode==="root"?companyRoot(id)!==id||id.length!==8:mode!=="exact"||companyId(id)!==id))throw Error("CNPJ inválido");
+ if(!["Todos","Prefeitura","Câmara"].includes(org))throw Error("Órgão inválido");
+ let cents=0,count=0,matches=0,names=new Set(),companies=new Set(),ledger=[];
+ for(const r of rows){
+  const o=String(r.orgao||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+  if(org==="Prefeitura"&&!o.includes("PREFEITURA")||org==="Câmara"&&!o.includes("CAMARA"))continue;
+  const cid=companyId(r.fornecedorId);if(!cid||(mode==="root"?cid.slice(0,8)!==id:cid!==id))continue;
+  matches++;companies.add(cid);if(r.fornecedor)names.add(String(r.fornecedor));
+  if(includeLedger||r.evento==="Valor Pago"){
+   const v=Math.round(r.valor*100);if(!Number.isSafeInteger(v))throw Error("Valor inválido");
+   if(includeLedger)ledger.push({cnpj:cid,credor:String(r.fornecedor||""),orgao:String(r.orgao||""),empenho:String(r.empenho||""),data:String(r.data||""),evento:String(r.evento||""),centavos:v});
+   if(r.evento==="Valor Pago"){if(!Number.isSafeInteger(cents+v))throw Error("Valor inválido");cents+=v;count++}
+  }
+ }
+ return {cents,count,matches,names:[...names],companies:[...companies],...(includeLedger?{ledger}:{})};
+}
 function stageTimeline(rows){
  const groups=new Map(),date=s=>{const a=/^(\d{2})[\/.-](\d{2})[\/.-](\d{4})$/.exec(String(s||""))||/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(String(s||""));if(!a)return null;const iso=a[1].length===4?a[1]+"-"+a[2]+"-"+a[3]:a[3]+"-"+a[2]+"-"+a[1];const t=Date.parse(iso+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===iso?iso:null};
  for(const r of rows){if(!r.empenho||!r.orgao||!r.ano)continue;const id=r.fornecedorId||("NOME:"+(r.fornecedor||"(sem nome)")),k=JSON.stringify([r.ano,r.orgao,r.empenho,id]);let z=groups.get(k);if(!z){z={id,name:r.fornecedor||"(sem nome)",org:r.orgao,emp:r.empenho,year:r.ano,net:0,liq:0,paid:0,firstEmp:null,firstLiq:null,firstPaid:null,positiveEmp:0,positiveLiq:0,positivePaid:0,undatedEmp:0,undatedLiq:0};groups.set(k,z)}

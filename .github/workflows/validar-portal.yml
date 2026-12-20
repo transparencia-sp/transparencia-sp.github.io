@@ -1,0 +1,37 @@
+name: Validar alterações do portal
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app.js'
+      - 'index.html'
+      - 'style.css'
+      - 'data-core.js'
+      - 'municipios.js'
+      - 'scripts/**'
+      - '.github/workflows/**'
+permissions:
+  contents: read
+jobs:
+  validacao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testar funções e integridade do portal
+        run: |
+          node --check app.js
+          node --test scripts/data-core.test.cjs scripts/portal.test.cjs
+          python3 scripts/update-pncp.py --self-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar Chromium de testes
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Testar navegação com dados sintéticos (desktop e celular)
+        run: python3 scripts/regression-browser.py
