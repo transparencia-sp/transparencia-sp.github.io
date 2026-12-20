@@ -128,7 +128,8 @@ jobs:
         run: node scripts/update-statewide.cjs
       - name: Registrar situação da busca estadual
         if: always()
-        run: echo "- Fotografias de fornecedores estaduais: ${{ steps.statewide.outcome }} (lotes limitados; bases anteriores preservadas)" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "- Fotografias de fornecedores estaduais: ${{ steps.statewide.outcome }} (lotes limitados; bases anteriores preservadas)" >> "$GITHUB_STEP_SUMMARY"
       - name: Preparar publicação (limite de 1 GB)
         run: |
           mkdir -p /tmp/painel-publico
