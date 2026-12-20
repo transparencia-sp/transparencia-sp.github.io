@@ -139,3 +139,19 @@ test("Caderno: normaliza achado documental, rejeita URL insegura, CNPJ inválido
  const item={sha256:"a".repeat(64),capturedAt:"2026-12-20T18:00:00Z",review:"Pendente",comment:"",payload:normalized},c={id:"12345678-1234-1234-1234-123456789012",title:"Teste",notes:"Privadas",createdAt:item.capturedAt,updatedAt:item.capturedAt,items:[item]};
  assert.deepEqual(C.validateResearchCase(c),c);assert.throws(()=>C.validateResearchCase({...c,items:[item,item]}));assert.throws(()=>C.validateResearchCase({...c,items:[{...item,review:"Irregularidade confirmada"}]}));assert.throws(()=>C.validateResearchCase({...c,items:[{...item,sha256:"Não é hash"}]}));
 });
+
+test("Conferência diária: detecta diferença transitória mesmo com totais finais iguais; não infere ordem no mesmo dia",()=>{
+ const r=(evento,valor,data,other={})=>({ano:2026,mesNum:1,orgao:"PREFEITURA",fornecedorId:"10558895000138",fornecedor:"Empresa",empenho:"001",evento,valor,data,...other});
+ const rows=[r("Empenhado",100,"01/01/2026"),r("Valor Liquidado",40,"02/01/2026"),r("Valor Pago",75,"03/01/2026"),r("Valor Liquidado",60,"04/01/2026"),r("Valor Pago",25,"04/01/2026"),
+ r("Valor Pago",2,"01/01/2026",{empenho:"002"}),r("Valor Liquidado",2,"01/01/2026",{empenho:"002"}),r("Empenhado",2,"01/01/2026",{empenho:"002"})];
+ const a=C.cumulativeCommitmentAudit(rows,2026);
+ assert.equal(a.evaluable,2);assert.equal(a.results.length,1);const g=a.results[0];assert.equal(g.reference,"001");assert.equal(g.maxPay,3500);assert.equal(g.firstPay,"2026-01-03");assert.equal(g.closingPay,0);assert.equal(g.maxLiq,0);assert.equal(g.days[2].gapPay,3500);assert.deepEqual(g.totals,{net:10000,liq:10000,paid:10000});
+ assert.deepEqual(C.cumulativeCommitmentAudit(rows.slice().reverse(),2026).results,a.results);
+});
+test("Conferência diária: separa CNPJ e órgão, mantém sinais, bloqueia datas e valores inválidos",()=>{
+ const r=(evento,valor,data,more={})=>({ano:2026,mesNum:1,orgao:"PREFEITURA",fornecedorId:"CNPJ - PESSOA JURÍDICA - 10558895000138",fornecedor:"Empresa",empenho:"001",evento,valor,data,...more});
+ const rows=[r("Empenhado",50,"2026-01-01"),r("Reforço",20,"2026-01-01"),r("Anulação",5,"2026-01-01"),r("Valor Liquidado",80,"2026-01-02"),r("Valor Pago",90,"2026-01-02"),r("Valor Pago",-10,"2026-01-03"),r("Valor Liquidado",-10,"2026-01-03"),r("Valor Pago",20,"2026-01-02",{orgao:"CÂMARA"}),r("Valor Pago",5,"2026-01-02",{fornecedorId:"11222333000181"}),r("Valor Pago",1,"30/02/2026",{empenho:"002"}),r("Valor Pago",1,"01/01/2025",{empenho:"003"}),r("Valor Pago",NaN,"01/01/2026",{empenho:"004"}),r("Valor Pago",9,"02/01/2026",{fornecedorId:"CPF - PESSOA FÍSICA - 123"}),r("Valor Pago",9,"02/01/2026",{empenho:""}),r("Outro",99,"01/01/2026")];
+ const a=C.cumulativeCommitmentAudit(rows,2026);assert.equal(a.groups,6);assert.equal(a.blocked,3);assert.equal(a.excluded,2);assert.equal(a.examined,14);assert.deepEqual(a.reasons,{missing:1,invalid:1,outside:1});
+ const g=a.results.find(x=>x.org==="PREFEITURA"&&x.cnpj==="10558895000138"&&x.reference==="001");assert.deepEqual(g.totals,{net:6500,liq:7000,paid:8000});assert.equal(g.maxLiq,1500);assert.equal(g.closingLiq,500);assert.equal(g.maxPay,1000);assert.equal(g.closingPay,1000);
+ for(const z of a.results.filter(x=>x.status==="blocked")){assert.equal(z.maxPay,null);assert.equal(z.days.length,0)}
+});
