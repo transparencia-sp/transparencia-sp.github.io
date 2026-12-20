@@ -96,3 +96,15 @@ test("CSV investigativo: recorrência positiva, zero líquido, falta de pagament
  assert.deepEqual(q.annualRows.map(x=>[x.year,...x.cells.map(c=>c?.paid??null)]),[[2024,null,null],[2025,12000,null],[2026,0,30000]]);
  assert.throws(()=>C.supplierCsvActivity(rows,[a,a],2026));assert.throws(()=>C.supplierCsvActivity(rows,[a],2026));
 });
+test("Fotografia estadual: valida exercício, CNPJ, metadados, origem e todos os registros",()=>{
+ const id="10558895000138",h="a".repeat(64),source="https://transparencia.tce.sp.gov.br/despesas-fornecedor/csv?nr_identificador_despesa="+id+"&exercicio=1&mes=All&evento=All&municipio=";
+ const rows=[{id,year:2026,month:1,city:"Mendonça",cityKey:"MENDONCA",event:"Valor Pago",cents:100,org:"PREFEITURA",name:"TESTE",date:"02/01/2026",commitment:"1"}],d={schema:1,id,year:2026,checkedAt:"2026-12-20T00:00:00Z",source,sourceSha256:h,count:1,limitReached:false,rows};
+ const item={id,year:2026,checkedAt:d.checkedAt,sha256:h,sourceSha256:h,count:1,limitReached:false,file:"2026/"+id+"-"+h.slice(0,16)+".json"};
+ assert.equal(C.statewideSnapshot(d,id,2026,item),d);assert.throws(()=>C.statewideSnapshot({...d,rows:[{...rows[0],year:2025}]},id,2026,item));assert.throws(()=>C.statewideSnapshot({...d,source:"https://example.org/"},id,2026,item));assert.throws(()=>C.statewideSnapshot(d,id,2026,{...item,count:3}));
+});
+test("Consulta PNCP por órgão: valida paginação e data, identifica fornecedor exato, não expõe PF",()=>{
+ const buyer="11222333000181",supplier="10558895000138",row={numeroControlePNCP:buyer+"-2-1/2026",orgaoEntidade:{cnpj:buyer,razaoSocial:"ÓRGÃO TESTE"},dataPublicacaoPncp:"2026-01-03T00:00:00",tipoPessoaFornecedor:"PJ",niFornecedor:supplier,nomeRazaoSocialFornecedor:"EMPRESA TESTE",objetoContrato:"TESTE",valorGlobal:300};
+ const page={totalRegistros:3,totalPaginas:1,data:[row,{...row,numeroControlePNCP:buyer+"-2-2/2026",niFornecedor:"10558895001100"},{...row,numeroControlePNCP:buyer+"-2-3/2026",tipoPessoaFornecedor:"PF",niFornecedor:"12345678900"}]};
+ const args=[buyer,supplier,"2026-01-01","2026-01-31"],result=C.pncpBuyerMatches([page],...args);assert.equal(result.total,3);assert.equal(result.identified,2);assert.equal(result.rows.length,1);assert.equal(result.rows[0].value,300);assert.ok(!JSON.stringify(result).includes("12345678900"));
+ assert.throws(()=>C.pncpBuyerMatches([{...page,totalPaginas:2}],...args));assert.throws(()=>C.pncpBuyerMatches([{...page,data:[row,row,row]}],...args));assert.throws(()=>C.pncpBuyerMatches([{...page,data:[{...row,dataPublicacaoPncp:"2025-01-03"}]}],...args));assert.deepEqual(C.pncpBuyerMatches([null],...args),{total:0,identified:0,rows:[]});
+});

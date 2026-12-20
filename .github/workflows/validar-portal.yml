@@ -27,6 +27,7 @@ jobs:
           node --check app.js
           node --test scripts/data-core.test.cjs scripts/portal.test.cjs scripts/report-pdf.test.cjs
           python3 scripts/update-pncp.py --self-test
+          node scripts/update-statewide.cjs --self-test
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
