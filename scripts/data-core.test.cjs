@@ -25,3 +25,10 @@ test("Ciclo de despesa respeita órgão e empenho, datas válidas e valores assi
  const z=C.stageTimeline(rows).find(x=>x.org==="PREFEITURA");assert.equal(z.paid,7500);assert.equal(z.liq,10000);assert.ok(z.flags.some(x=>x.includes("anterior")));assert.equal(z.firstPaid,"2026-01-02");
  assert.ok(!C.stageTimeline([...rows,{...base,evento:"Valor Liquidado",valor:1,data:"31/02/2026"}]).find(x=>x.org==="PREFEITURA").flags.some(x=>x.includes("anterior")));
 });
+
+test("Liquidação anterior ao empenho localizado exige datas válidas",()=>{
+ const base={ano:2026,orgao:"PREFEITURA",empenho:"DEF",fornecedorId:"10558895000138"};
+ const rows=[{...base,evento:"Empenhado",valor:100,data:"03/01/2026"},{...base,evento:"Valor Liquidado",valor:100,data:"02/01/2026"}];
+ assert.ok(C.stageTimeline(rows)[0].flags.some(x=>x.includes("anterior ao primeiro empenho")));
+ assert.equal(C.stageTimeline([...rows,{...base,evento:"Empenhado",valor:1,data:"sem data"}]).length,0);
+});
