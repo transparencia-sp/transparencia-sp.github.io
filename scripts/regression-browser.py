@@ -81,15 +81,42 @@ def run(browser,mobile=False):
  page.locator('[data-location-city="sao-jose-do-rio-preto"]').click()
  page.locator('[data-cross-city="mendonca"]').wait_for(timeout=30000)
  assert page.locator('[data-cross-city="mendonca"]').get_attribute("data-cross-cents")=="250000"
+ assert "1 mês(es)" in page.locator("[data-cross-recurrence]").inner_text()
+ with page.expect_popup() as wp:page.locator("[data-cross-report]").click()
+ report=wp.value; report.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with report.expect_download() as dw:report.get_by_role("button",name="Baixar anexo JSON").click()
+ internal=Path(dw.value.path()).read_bytes();model=json.loads(internal)
+ assert model["evidence"]["query"]["cnpj"]=="10558895000138" and model["evidence"]["activity"]["simultaneous"][0]["month"]==1
+ assert hashlib.sha256(internal).hexdigest() in report.locator("body").inner_text()
+ with report.expect_download() as dp:report.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dp.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ report.close()
  dataCSV="Exercício;Município;Órgão;Mês;Evento;Número do Empenho;CPF / CNPJ / Ident.Esp.;Nome do Fornecedor;Data do evento;Valor\n2026;Mendonça;PREFEITURA;Janeiro;Valor Pago;1;10558895000138;NOROMIX TESTE;02/01/2026;10,00\n2026;Cajamar;PREFEITURA;Janeiro;Valor Pago;2;10558895000138;NOROMIX TESTE;02/01/2026;30,00"
  page.locator("[data-locations-file]").set_input_files({"name":"estado.csv","mimeType":"text/csv","buffer":dataCSV.encode()})
  page.locator("[data-locations-state-table]").wait_for()
+ assert page.locator("[data-locations-state-table] tbody tr").count()==2
+ page.locator("[data-locations-search]").fill("Cajamar")
+ assert page.locator("[data-locations-state-table] tbody tr").count()==1
  page.locator('[data-city-key="CAJAMAR"] button').click()
+ page.locator("[data-locations-search]").fill("")
+ assert page.locator("[data-locations-monthly] tbody tr").count()==12
+ assert "Não localizado" in page.locator("[data-locations-monthly]").inner_text()
+ assert "1 mês(es)" in page.locator("[data-locations-coincidence]").inner_text()
  assert "Cajamar" in page.locator("[data-locations-compare]").inner_text()
  assert "Mendonça" in page.locator("[data-locations-compare]").inner_text()
  assert "30,00" in page.locator("[data-locations-compare]").inner_text()
- with page.expect_download() as dw:page.locator("[data-locations-compare] button").click()
+ with page.expect_download() as dw:page.locator("[data-locations-evidence]").click()
  ext=json.loads(Path(dw.value.path()).read_text());assert len(ext["records"])==2 and ext["sha256"]==hashlib.sha256(dataCSV.encode()).hexdigest()
+ assert ext["activity"]["coincident"][0]["month"]==1
+ with page.expect_popup() as wp:page.locator("[data-locations-report]").click()
+ doc=wp.value;doc.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with doc.expect_download() as dw:doc.get_by_role("button",name="Baixar anexo JSON").click()
+ pp=Path(dw.value.path()).read_bytes();m=json.loads(pp)
+ assert m["evidence"]["sha256"]==hashlib.sha256(dataCSV.encode()).hexdigest() and len(m["tables"])==3
+ assert hashlib.sha256(pp).hexdigest() in doc.locator("body").inner_text()
+ with doc.expect_download() as dp:doc.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dp.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ doc.close()
  choose(page,"cruzar",mobile);page.locator('#crossSec [name="mode"]').select_option("root");page.locator('#crossSec [name="cnpj"]').fill("10558895");page.locator('#crossSec [name="end"]').select_option("1");page.locator('#crossSec button[type=submit]').click()
  row=page.locator('#crossSec [data-cross-city="mendonca"]');row.wait_for();assert row.get_attribute("data-cross-cents")=="251900"
  assert page.locator("[data-cross-monthly] td[data-paid-cents='251900']").count()==2

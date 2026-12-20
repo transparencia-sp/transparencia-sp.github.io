@@ -179,6 +179,27 @@ function supplierCsvSummary(rows,year=null){
  }
  return [...groups.values()].map(g=>({...g,years:[...g.years].sort((a,b)=>b-a),months:[...g.months].sort()})).sort((a,b)=>b.positive-a.positive||a.city.localeCompare(b.city,"pt-BR"));
 }
+/* A positive event establishes presence even if reversals bring the net total to zero.
+ * An absent CSV cell is unknown, NOT a verified zero or a complete monthly period. */
+function supplierCsvActivity(rows,cityKeys,year){
+ if(!Array.isArray(rows)||!Array.isArray(cityKeys)||cityKeys.length<2||cityKeys.length>4||new Set(cityKeys).size!==cityKeys.length||!Number.isInteger(year))throw Error("Recorte territorial inválido");
+ const keys=new Set(cityKeys),years=[...new Set(rows.map(r=>r.year))].sort((a,b)=>a-b),names=new Map(),monthly=new Map(),annual=new Map();
+ const collect=(map,k,r)=>{
+  if(!map.has(k))map.set(k,{records:0,paymentCount:0,positiveCount:0,paid:null});
+  const cell=map.get(k);cell.records++;
+  if(supplierNameKey(r.event)==="VALOR PAGO"){
+   if(!Number.isSafeInteger(r.cents)||!Number.isSafeInteger((cell.paid??0)+r.cents))throw Error("Total fora do intervalo seguro");
+   cell.paid=(cell.paid??0)+r.cents;cell.paymentCount++;if(r.cents>0)cell.positiveCount++;
+  }
+ };
+ for(const r of rows){if(!keys.has(r.cityKey))continue;names.set(r.cityKey,r.city);collect(annual,JSON.stringify([r.cityKey,r.year]),r);if(r.year===year)collect(monthly,JSON.stringify([r.cityKey,r.month]),r)}
+ const cities=cityKeys.map(k=>({key:k,city:names.get(k)||k}));
+ const monthRows=Array.from({length:12},(_,i)=>({month:i+1,cells:cities.map(c=>monthly.get(JSON.stringify([c.key,i+1]))||null)}));
+ const annualRows=years.map(y=>({year:y,cells:cities.map(c=>annual.get(JSON.stringify([c.key,y]))||null)}));
+ const citiesStats=cities.map((c,i)=>({...c,recordMonths:monthRows.filter(m=>m.cells[i]).length,paymentMonths:monthRows.filter(m=>m.cells[i]?.paymentCount>0).length,positiveMonths:monthRows.filter(m=>m.cells[i]?.positiveCount>0).length}));
+ const coincident=monthRows.filter(m=>m.cells.filter(c=>c?.positiveCount>0).length>=2).map(m=>({month:m.month,cities:cities.filter((c,i)=>m.cells[i]?.positiveCount>0).map(c=>c.city)}));
+ return {cities:citiesStats,monthRows,annualRows,coincident};
+}
 /* Only actual PNCP contract records carrying the same verified corporate identity. */
 function supplierContracts(d,city,id){
  if(companyId(id)!==id||!d||d.schema!==1||d.city!==city||!/^\d{7}$/.test(d.code)||!d.partitions||!d.orgs)throw Error("Base PNCP não validada");
@@ -193,4 +214,4 @@ function supplierContracts(d,city,id){
  return {total,identified,rows};
 }
 
-return {supplierCsv,supplierCsvSummary,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+return {supplierCsv,supplierCsvSummary,supplierCsvActivity,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
