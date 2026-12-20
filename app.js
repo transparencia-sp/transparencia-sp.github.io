@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.9.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.9.1-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -925,8 +925,9 @@ function loadPncpSnapshot(source="pncp"){
  let cityCode=null,current=null,page=1,totalPages=0,busy=false;
  const displayDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10).split("-").reverse().join("/"):"—";
  const money=v=>typeof v==="number"&&Number.isFinite(v)?new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v):"Não informado";
- const updateFields=()=>{find("[data-modal-field]").hidden=kind.value==="contratos";find("[data-org-field]").hidden=kind.value!=="contratos";org.required=kind.value==="contratos"};
- kind.onchange=updateFields;updateFields();
+ const sphere=find("[name=sphere]"),sourceField=find("[name=source]");
+ const updateFields=()=>{find("[data-sphere-field]").hidden=kind.value==="contratos"||sourceField.value==="live";sphere.disabled=find("[data-sphere-field]").hidden;find("[data-modal-field]").hidden=kind.value==="contratos";find("[data-org-field]").hidden=kind.value!=="contratos";org.required=kind.value==="contratos"};
+ kind.onchange=sourceField.onchange=updateFields;updateFields();
  const invalidate=()=>{if(busy)return;current=null;totalPages=0;out.replaceChildren();status.textContent="Parâmetros alterados. Execute uma nova consulta.";buttons()};
  form.addEventListener("input",invalidate);form.addEventListener("change",invalidate);
  const fillOrgList=d=>{const list=find("#pncpOrgaos");list.replaceChildren();for(const [id,name] of Object.entries(d.orgs||{})){if(!/^\d{14}$/.test(id)||typeof name!=="string")continue;const opt=create("option",null,list);opt.value=id;opt.label=name}};
@@ -947,7 +948,7 @@ function loadPncpSnapshot(source="pncp"){
     if(alternative&&settings.kind==="contratos")throw Error("Escolha Editais e avisos ou a fonte PNCP para contratos.");
     const snap=await loadPncpSnapshot(alternative?"compras":"pncp");if(!alternative)fillOrgList(snap);code=snap.code;
     const filter=settings.kind==="editais"?settings.mod:settings.org;
-    const result=TCESPData.pncpSnapshotQuery(snap,CITY.id,code,settings.kind,filter,settings.start,settings.end,p);
+    const result=TCESPData.pncpSnapshotQuery(snap,CITY.id,code,settings.kind,filter,settings.start,settings.end,p,settings.kind==="contratos"?"all":settings.sphere);
     snapshotData=result;d={data:result.rows,totalPaginas:result.totalPaginas,totalRegistros:result.totalRegistros};
    }else{code=settings.kind==="editais"?await resolveCity():"";source="API PNCP";}
    const url=params(settings.kind,settings.start,settings.end,settings.mod,code,settings.org,p);
@@ -961,6 +962,7 @@ function loadPncpSnapshot(source="pncp"){
     const q=snapshotData,partial=q.covered<q.required;
     status.textContent=q.covered===0?source+" · sem cobertura para este recorte.":`${source} · ${q.covered}/${q.required} dias cobertos${partial?" (parcial)":""} · ${q.totalRegistros} registro(s) nos dias cobertos.`;
     const details=create("details",null,out);details.open=partial||q.failures.length>0;create("summary","Cobertura e datas das extrações",details);
+    if(!contract&&q.covered){const c=q.sphereCounts;create("p","Todos os registros do recorte por esfera declarada: "+c.M+" municipal · "+c.E+" estadual · "+c.F+" federal · "+c.unknown+" não identificada. O filtro selecionado é aplicado antes da paginação.",out);}
     for(const r of q.ranges)create("p",displayDate(r.start)+" a "+displayDate(r.end)+" · extração "+new Date(r.extractedAt).toLocaleString("pt-BR")+" · "+r.count+" registros em toda a partição.",details);
     if(!q.ranges.length)create("p","Nenhuma partição validada abrange estes filtros.",details);
     for(const r of q.failures)create("p","Última falha: "+displayDate(r.start)+" a "+displayDate(r.end)+" · "+r.reason+" · "+new Date(r.attemptedAt).toLocaleString("pt-BR")+". Extrações anteriores preservadas.",details);
@@ -972,20 +974,21 @@ function loadPncpSnapshot(source="pncp"){
    link(out,"Consultar recorte na API oficial PNCP",url);
    if(!rows.length){create("p",snapshotData&&!snapshotData.covered?"Sem dados verificáveis para os filtros. Não é um resultado zero.":"Nenhum registro localizado nos dias consultados. Isso não demonstra inexistência de contratações.",out);return}
    const wrap=create("div",null,out);wrap.style.overflowX="auto";const table=create("table",null,wrap),thead=create("thead",null,table),tr=create("tr",null,thead);
-   for(const label of ["Identificação","Órgão","Objeto",contract?"Valor global declarado":"Valor estimado","Publicação","Situação / modalidade","Documento oficial"])create("th",label,tr);
+   for(const label of ["Identificação","Órgão","Esfera","Objeto",contract?"Valor global declarado":"Valor estimado","Publicação","Situação / modalidade","Documento oficial"])create("th",label,tr);
    const body=create("tbody",null,table);
    for(const r of rows){
     const row=create("tr",null,body),id=r.numeroControlePNCP||r.numeroControle||"—";
     create("td",id,row);const cell=create("td",r.orgaoEntidade?.razaoSocial||"Não informado",row);
     const cnpj=String(r.orgaoEntidade?.cnpj||"");if(!contract&&/^\d{14}$/.test(cnpj)){const b=create("button","Consultar contratos do órgão",cell);b.type="button";b.onclick=()=>{if(settings.mode==="compras")find("[name=source]").value="snapshot";kind.value="contratos";org.value=cnpj;updateFields();invalidate();form.scrollIntoView({behavior:"smooth",block:"start"})}}
+    create("td",({M:"Municipal",E:"Estadual",F:"Federal"})[r.orgaoEntidade?.esferaId]||"Não informada",row);
     create("td",(contract?r.objetoContrato:r.objetoCompra)||"Não informado",row);create("td",money(contract?r.valorGlobal:r.valorTotalEstimado),row);create("td",displayDate(r.dataPublicacaoPncp),row);create("td",contract?[r.tipoContrato?.nome,r.dataVigenciaInicio?"Vigência: "+displayDate(r.dataVigenciaInicio)+" a "+displayDate(r.dataVigenciaFim):""].filter(Boolean).join(" · ")||"—":[r.situacaoCompraNome,r.modalidadeNome].filter(Boolean).join(" · ")||"—",row);
     const doc=create("td",null,row);link(doc,"Abrir no PNCP",recordLink(id,settings.kind));
    }
    create("p","Valores declarados no PNCP não correspondem necessariamente a pagamentos efetuados. Aditivos e anexos devem ser consultados na ficha oficial. A busca de editais considera a localização da unidade, não exclusivamente a administração municipal; a busca de contratos considera o CNPJ informado, inclusive unidades de outras localidades.",out);
   }catch(e){status.textContent="Consulta indisponível ("+source+"): "+e.message+". Utilize os links oficiais. Nenhum valor foi inferido."}
-  finally{fields.forEach(x=>x.disabled=false);busy=false;buttons()}
+  finally{fields.forEach(x=>x.disabled=false);busy=false;updateFields();buttons()}
  }
- form.onsubmit=e=>{e.preventDefault();query(1,{mode:find("[name=source]").value,kind:kind.value,start:start.value,end:end.value,mod:modal.value,org:org.value.replace(/[.\/\-\s]/g,"")})};
+ form.onsubmit=e=>{e.preventDefault();query(1,{mode:sourceField.value,kind:kind.value,sphere:sphere.value,start:start.value,end:end.value,mod:modal.value,org:org.value.replace(/[.\/\-\s]/g,"")})};
  next.onclick=()=>{if(current&&page<totalPages)query(page+1,current)};prev.onclick=()=>{if(current&&page>1)query(page-1,current)};buttons();
 })(function(id,kind){
  const m=/^(\d{14})-([12])-(\d{1,6})\/(\d{4})$/.exec(String(id||""));

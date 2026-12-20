@@ -28,7 +28,7 @@ def route(r):
  if "raw.githubusercontent.com" in url and "data-" in url:
   y=int(re.search(r"data-(\d{4})\.js",url).group(1));r.fulfill(status=200,headers={"Access-Control-Allow-Origin":"*"},content_type="text/javascript",body=f"window.TCESP_ANNUAL_DATA[{y}]="+json.dumps(records(y,1))+";");return
  if "/updates/pncp/mendonca.json" in url or "/updates/compras-pncp/mendonca.json" in url:
-  r.fulfill(json={"schema":1,"source":"compras" if "/compras-pncp/" in url else "pncp","city":"mendonca","code":"3529500","orgs":{"10558895000138":"MUNICIPIO TESTE"},"partitions":{"editais|3529500:6|2026-10-01":{"kind":"editais","selector":"3529500:6","start":"2026-10-01","end":"2026-12-20","extractedAt":"2026-12-20T00:00:00Z","count":1,"rows":[{"numeroControlePNCP":"10558895000138-1-1/2026","orgaoEntidade":{"cnpj":"10558895000138","razaoSocial":"MUNICIPIO TESTE"},"unidadeOrgao":{"codigoIbge":"3529500"},"modalidadeId":6,"dataPublicacaoPncp":"2026-12-15","objetoCompra":"EDITAL SINTÉTICO","valorTotalEstimado":123}]}}, "failures":{}});return
+  r.fulfill(json={"schema":1,"source":"compras" if "/compras-pncp/" in url else "pncp","city":"mendonca","code":"3529500","orgs":{"10558895000138":"MUNICIPIO TESTE"},"partitions":{"editais|3529500:6|2026-10-01":{"kind":"editais","selector":"3529500:6","start":"2026-10-01","end":"2026-12-20","extractedAt":"2026-12-20T00:00:00Z","count":1,"rows":[{"numeroControlePNCP":"10558895000138-1-1/2026","orgaoEntidade":{"cnpj":"10558895000138","razaoSocial":"MUNICIPIO TESTE","esferaId":"M"},"unidadeOrgao":{"codigoIbge":"3529500"},"modalidadeId":6,"dataPublicacaoPncp":"2026-12-15","objetoCompra":"EDITAL SINTÉTICO","valorTotalEstimado":123}]}}, "failures":{}});return
  if "/updates/" in url:
   if "manifest.json" in url:
    city=re.search(r"/updates/([^/]+)/",url).group(1);r.fulfill(json=manifest(city));return
@@ -81,6 +81,7 @@ def run(browser,mobile=False):
  page.locator("#pncpSec button[type=submit]").click();page.wait_for_function("document.querySelector('[data-pncp-status]').textContent.includes('sem cobertura')");assert "Não é um resultado zero" in page.locator("#pncpSec [data-pncp-results]").inner_text()
  page.locator('#pncpSec [name="source"]').select_option("compras");page.locator('#pncpSec [name="modal"]').select_option("6");page.locator("#pncpSec button[type=submit]").click()
  page.locator("#pncpSec [data-pncp-results] table").wait_for();assert "Compras.gov.br" in page.locator("[data-pncp-status]").inner_text();assert "Não representa necessariamente" in page.locator("[data-pncp-results]").inner_text()
+ page.locator("#pncpSec [name=sphere]").select_option("E");page.locator("#pncpSec button[type=submit]").click();page.wait_for_function("document.querySelector('[data-pncp-status]').textContent.includes('0 registro(s)')");assert "1 municipal · 0 estadual" in page.locator("[data-pncp-results]").inner_text()
  for t in ["receitas","gastos","diarias","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
