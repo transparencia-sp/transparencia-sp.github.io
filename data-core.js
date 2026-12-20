@@ -246,4 +246,67 @@ function supplierContracts(d,city,id){
  return {total,identified,rows};
 }
 
-return {supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+/* Reverse amount lookup: signed cents and independent accounting stages. */
+function amountCents(value){
+ const text=String(value??"").trim().replace(/^R\$\s*/i,"");
+ const m=/^(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(text);
+ if(!m)throw Error("Informe um valor em reais, como 500000 ou 500.000,00");
+ const cents=Number(m[1].replace(/\./g,""))*100+Number((m[2]||"").padEnd(2,"0"));
+ if(!Number.isSafeInteger(cents)||cents<=0)throw Error("Informe um valor positivo válido");return cents
+}
+function valueBounds(target,tolerance){
+ if(!Number.isSafeInteger(target)||target<=0||![0,1,5,10,20].includes(tolerance))throw Error("Valor ou tolerância inválida");
+ // Tolerance rounded down to cents, no floating point boundary comparison.
+ const radius=Number(BigInt(target)*BigInt(tolerance)/100n);if(!Number.isSafeInteger(target+radius))throw Error("Valor fora do limite");return {min:target-radius,max:target+radius}
+}
+function amountOrder(a,b){return Math.abs(a.delta)-Math.abs(b.delta)||b.year-a.year||a.kind.localeCompare(b.kind)||a.reference.localeCompare(b.reference,"pt-BR")}
+function reverseExpenseSearch(rows,{target,tolerance=0,first,last,org="Todos",supplierTotals=false}){
+ const {min,max}=valueBounds(target,tolerance);
+ if(!Number.isInteger(first)||!Number.isInteger(last)||first>last||last-first>4||!["Todos","Prefeitura","Câmara"].includes(org)||!Array.isArray(rows))throw Error("Recorte inválido");
+ const hits=[],groups=new Map(),suppliers=new Map(),coverage=new Map(),stages={"Empenhado":"Empenhado","Reforço":"Empenho líquido","Anulação":"Empenho líquido","Valor Liquidado":"Liquidado","Valor Pago":"Pago"},norm=s=>String(s??"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+ const match=(record,cents,kind,stage,count,details)=>{if(cents>=min&&cents<=max)hits.push({...record,kind,stage,cents,delta:cents-target,count,details})};
+ const add=(map,k,record,stage,cents,event)=>{if(!map.has(k))map.set(k,{record,stages:new Map(),names:new Set()});const g=map.get(k);g.names.add(record.name);if(!g.stages.has(stage))g.stages.set(stage,{cents:0,details:[]});const a=g.stages.get(stage);a.cents+=cents;if(!Number.isSafeInteger(a.cents))throw Error("Total de registros fora do limite");a.details.push(event)};
+ let examined=0,invalid=0;
+ for(const r of rows){
+  const year=Number(r.ano);if(year<first||year>last||!Number.isInteger(year))continue;
+  const organization=String(r.orgao||"Não informado"),o=norm(organization);
+  if(org==="Prefeitura"&&!o.includes("PREFEITURA")||org==="Câmara"&&!o.includes("CAMARA"))continue;
+  const month=Number(r.mesNum);if(!Number.isInteger(month)||month<1||month>12){invalid++;continue}
+  if(!coverage.has(year))coverage.set(year,new Set());coverage.get(year).add(month);examined++;
+  const cents=Math.round(r.valor*100);if(typeof r.valor!=="number"||!Number.isSafeInteger(cents)||Math.abs(r.valor*100-cents)>0.001){invalid++;continue}
+  const event=String(r.evento||"Não informado"),reference=String(r.empenho??"").trim(),cnpj=companyId(r.fornecedorId),name=String(r.fornecedor||"Não informado"),identity=cnpj||String(r.fornecedorId||"").trim()||"";
+  const record={year,organization,reference,name,cnpj,date:String(r.data||""),month},detail={month,date:record.date,event,cents,reference};
+  match(record,cents,"Lançamento TCESP",event,1,[detail]);
+  if(!Object.hasOwn(stages,event))continue;
+  const stage=event==="Empenhado"?"Empenho líquido":stages[event],signed=event==="Anulação"?-cents:cents;
+  if(reference&&identity){const k=JSON.stringify([year,organization,reference,identity,cnpj?"":norm(name)]);add(groups,k,record,stage,signed,detail)}
+  if(supplierTotals&&cnpj&&event==="Valor Pago"){const k=JSON.stringify([year,organization,cnpj]);add(suppliers,k,{...record,reference:"—"},"Pago",cents,detail)}
+ }
+ const aggregate=(map,kind)=>{for(const {record,stages,names} of map.values())for(const [stage,{cents,details}] of stages){if(details.length<2)continue;match({...record,name:[...names].sort().join(" / "),date:"—",month:null},cents,kind,stage,details.length,details)}};
+ aggregate(groups,"Soma por empenho");aggregate(suppliers,"Total anual por credor");
+ return {rows:hits.sort(amountOrder),examined,invalid,coverage:Array.from({length:last-first+1},(_,i)=>({year:first+i,months:[...(coverage.get(first+i)||[])].sort((a,b)=>a-b)}))}
+}
+/* Validate each publication partition and offer contractual and estimated values separately. */
+function reversePncpSearch(d,city,{target,tolerance=0,first,last}){
+ const {min,max}=valueBounds(target,tolerance);
+ if(!d||d.schema!==1||d.city!==city||!/^\d{7}$/.test(d.code)||!d.partitions||!d.orgs||d.source&&d.source!=="pncp"||!Number.isInteger(first)||!Number.isInteger(last)||last<first||last-first>4)throw Error("Base PNCP inválida");
+ const hits=[],partitions=[],seen=new Set();let examined=0,withoutValue=0;
+ for(const [key,p] of Object.entries(d.partitions)){
+  if(!p||!["editais","contratos"].includes(p.kind))continue;
+  const a=pncpDate(p.start),b=pncpDate(p.end),contract=p.kind==="contratos",selector=String(p.selector||"");
+  if(a===null||b===null||a>b||key!==p.kind+"|"+selector+"|"+p.start||!Number.isFinite(Date.parse(p.extractedAt))||!Array.isArray(p.rows)||p.count!==p.rows.length||p.count>5000||!(contract?/^\d{14}$/.test(selector):new RegExp("^"+d.code+":[689]$").test(selector)))throw Error("Partição PNCP inválida");
+  if(p.end<first+"-01-01"||p.start>last+"-12-31")continue;
+  const part={kind:p.kind,selector,start:p.start,end:p.end,extractedAt:p.extractedAt,count:p.count};partitions.push(part);
+  for(const r of p.rows){
+   const cnpj=r?.orgaoEntidade?.cnpj,id=r?.numeroControlePNCP,date=r?.dataPublicacaoPncp,t=pncpDate(date),pattern=new RegExp("^\\d{14}-"+(contract?"2":"1")+"-\\d{1,6}/\\d{4}$");
+   if(typeof id!=="string"||!pattern.test(id)||!/^\d{14}$/.test(cnpj)||!id.startsWith(cnpj+"-")||t===null||t<a||t>b||seen.has(id)||!(contract?cnpj===selector:String(r.unidadeOrgao?.codigoIbge)===d.code&&String(r.modalidadeId)===selector.split(":")[1]))throw Error("Registro PNCP divergente");
+   seen.add(id);const year=Number(date.slice(0,4));if(year<first||year>last)continue;examined++;
+   const v=contract?r.valorGlobal:r.valorTotalEstimado,cents=typeof v==="number"?Math.round(v*100):null;if(!Number.isSafeInteger(cents)||Math.abs(v*100-cents)>0.001){withoutValue++;continue}
+   if(cents<min||cents>max)continue;
+   hits.push({kind:contract?"Contrato PNCP":"Edital PNCP",stage:contract?"Valor global declarado":"Valor estimado (não contratação)",year,month:null,date,organization:String(r.orgaoEntidade.razaoSocial||"Não informado"),reference:id,cnpj:contract?companyId(r.fornecedorCnpj):"",name:contract?(companyId(r.fornecedorCnpj)&&typeof r.fornecedorNome==="string"&&r.fornecedorNome.trim()?r.fornecedorNome:"Fornecedor: veja CNPJ/documento"):"Não se aplica",object:String((contract?r.objetoContrato:r.objetoCompra)||"Não informado"),cents,delta:cents-target,count:1,details:[],partition:part});
+  }
+ }
+ return {rows:hits.sort(amountOrder),examined,withoutValue,partitions}
+}
+
+return {amountCents,valueBounds,reverseExpenseSearch,reversePncpSearch,supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});

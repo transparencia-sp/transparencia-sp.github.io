@@ -108,3 +108,26 @@ test("Consulta PNCP por órgão: valida paginação e data, identifica fornecedo
  const args=[buyer,supplier,"2026-01-01","2026-01-31"],result=C.pncpBuyerMatches([page],...args);assert.equal(result.total,3);assert.equal(result.identified,2);assert.equal(result.rows.length,1);assert.equal(result.rows[0].value,300);assert.ok(!JSON.stringify(result).includes("12345678900"));
  assert.throws(()=>C.pncpBuyerMatches([{...page,totalPaginas:2}],...args));assert.throws(()=>C.pncpBuyerMatches([{...page,data:[row,row,row]}],...args));assert.throws(()=>C.pncpBuyerMatches([{...page,data:[{...row,dataPublicacaoPncp:"2025-01-03"}]}],...args));assert.deepEqual(C.pncpBuyerMatches([null],...args),{total:0,identified:0,rows:[]});
 });
+
+test("Busca inversa: formato brasileiro, limites em centavos, valores exatos e aproximados",()=>{
+ assert.equal(C.amountCents("R$ 500.000,00"),50000000);assert.equal(C.amountCents("500000"),50000000);assert.equal(C.amountCents("500.000"),50000000);assert.equal(C.amountCents("12,5"),1250);
+ for(const v of ["0","-1","500,000","1.23.4","500abc","1e5",""])assert.throws(()=>C.amountCents(v));
+ assert.deepEqual(C.valueBounds(50000000,5),{min:47500000,max:52500000});
+ assert.deepEqual(C.valueBounds(101,1),{min:100,max:102});assert.throws(()=>C.valueBounds(100,3))
+});
+test("Busca por valor: etapas separadas, parcelas, órgão, ano, credor, estornos, ausência de CPF",()=>{
+ const id="10558895000138",r={ano:2026,mesNum:1,orgao:"PREFEITURA",empenho:"123",fornecedor:"EMPRESA DE EVENTOS",fornecedorId:id,data:"01/01/2026"};
+ const rows=[{...r,evento:"Empenhado",valor:500000},{...r,evento:"Valor Liquidado",valor:500000},{...r,evento:"Valor Pago",valor:300000},{...r,mesNum:2,evento:"Valor Pago",valor:220000},{...r,mesNum:3,evento:"Valor Pago",valor:-20000},{...r,empenho:"outro",evento:"Valor Pago",valor:20000},{...r,orgao:"CÂMARA",evento:"Valor Pago",valor:500000},{...r,ano:2025,evento:"Valor Pago",valor:500000},{...r,empenho:"diferente",fornecedorId:"12345678900",evento:"Valor Pago",valor:500000}];
+ const q={target:50000000,first:2026,last:2026,org:"Prefeitura",supplierTotals:true},result=C.reverseExpenseSearch(rows,q);
+ assert.equal(result.rows.length,4);assert.equal(result.rows.filter(x=>x.kind==="Soma por empenho")[0].count,3);assert.ok(result.rows.every(x=>x.cents===50000000));assert.ok(!JSON.stringify(result).includes("12345678900"));assert.deepEqual(result.coverage,[{year:2026,months:[1,2,3]}]);
+ const wide=C.reverseExpenseSearch(rows,{...q,tolerance:5});assert.ok(wide.rows.some(x=>x.kind==="Total anual por credor"&&x.cents===52000000));assert.ok(!wide.rows.some(x=>x.kind==="Soma por empenho"&&x.stage==="Empenhado"));
+ const boundary=C.reverseExpenseSearch([{...r,evento:"Empenhado",valor:475000},{...r,evento:"Empenhado",valor:525000},{...r,evento:"Empenhado",valor:525000.01}],{...q,tolerance:5});assert.equal(boundary.rows.filter(x=>x.kind==="Lançamento TCESP").length,2);
+ const net=C.reverseExpenseSearch([{...r,evento:"Empenhado",valor:450000},{...r,evento:"Reforço",valor:70000},{...r,evento:"Anulação",valor:20000}],q);assert.equal(net.rows[0].stage,"Empenho líquido");assert.equal(net.rows[0].cents,50000000);
+});
+test("Busca inversa PNCP: valor estimado distinto do contratual, fornecedor e validação do recorte",()=>{
+ const code="3529500",buyer="11222333000181",supplier="10558895000138",pub="2026-01-02",base={schema:1,city:"mendonca",code,orgs:{[buyer]:"ÓRGÃO"},partitions:{}},orgaoEntidade={cnpj:buyer,razaoSocial:"ÓRGÃO"},common={start:"2026-01-01",end:"2026-01-31",extractedAt:"2026-02-01T00:00:00Z",count:1},id=buyer+"-2-1/2026",r={numeroControlePNCP:id,orgaoEntidade,dataPublicacaoPncp:pub,valorGlobal:500000,objetoContrato:"Show",fornecedorCnpj:supplier,fornecedorNome:"EMPRESA"};
+ base.partitions["contratos|"+buyer+"|2026-01-01"]={...common,kind:"contratos",selector:buyer,rows:[r]};
+ base.partitions["editais|"+code+":6|2026-01-01"]={...common,kind:"editais",selector:code+":6",rows:[{numeroControlePNCP:buyer+"-1-1/2026",orgaoEntidade,dataPublicacaoPncp:pub,valorTotalEstimado:500000,objetoCompra:"Evento",modalidadeId:6,unidadeOrgao:{codigoIbge:code}}]};
+ const result=C.reversePncpSearch(base,"mendonca",{target:50000000,first:2026,last:2026});assert.equal(result.examined,2);assert.equal(result.rows.length,2);assert.equal(result.rows.find(x=>x.kind==="Contrato PNCP").name,"EMPRESA");assert.equal(result.rows.find(x=>x.kind==="Edital PNCP").cnpj,"");
+ r.numeroControlePNCP="00000000000000-2-1/2026";assert.throws(()=>C.reversePncpSearch(base,"mendonca",{target:50000000,first:2026,last:2026}));
+});
