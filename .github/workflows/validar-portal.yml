@@ -5,6 +5,7 @@ on:
     paths:
       - 'app.js'
       - 'diarias.js'
+      - 'updates/diarias/**'
       - 'index.html'
       - 'style.css'
       - 'data-core.js'
@@ -29,6 +30,7 @@ jobs:
           node --check diarias.js
           node --test scripts/diarias.test.cjs
           python3 scripts/update-diarias.py --self-test
+          node -e "const d=require('./diarias.js'),fs=require('node:fs'); for(const c of Object.keys(d.configs)){const path='updates/diarias/'+c+'.json';if(fs.existsSync(path))d.validate(JSON.parse(fs.readFileSync(path)),c)}"
           node --test scripts/data-core.test.cjs scripts/portal.test.cjs scripts/report-pdf.test.cjs
           python3 scripts/update-pncp.py --self-test
           node scripts/update-statewide.cjs --self-test
