@@ -2,7 +2,7 @@
 No credentials, no personal supplier fields, no guessed municipal CNPJs.
 A failed or incomplete extraction never replaces a previously validated one.
 """
-import calendar, datetime as dt, json, math, os, pathlib, re, sys, time, urllib.parse, urllib.request
+import ssl, calendar, datetime as dt, json, math, os, pathlib, re, sys, time, urllib.parse, urllib.request
 from zoneinfo import ZoneInfo
 
 ROOT=pathlib.Path(__file__).resolve().parent.parent
@@ -51,7 +51,25 @@ def api_get(kind,selector,start,end,page):
         if r.status==204:return None
         return json.load(r)
 
-def extract(kind,selector,start,end,get=api_get,deadline=float("inf")):
+COMPRAS_API="https://dadosabertos.compras.gov.br/modulo-contratacoes/1_consultarContratacoes_PNCP_14133"
+COMP_MOD={"6":5,"8":6,"9":7}
+def compras_get(kind,selector,start,end,page):
+    if kind!="editais":raise ValueError("Compras.gov.br: consulta limitada a editais")
+    code,mod=selector.split(":")
+    query={"dataPublicacaoPncpInicial":start,"dataPublicacaoPncpFinal":end,"codigoModalidade":COMP_MOD[mod],"unidadeOrgaoCodigoIbge":code,"unidadeOrgaoUfSigla":"SP","pagina":page,"tamanhoPagina":PAGE_SIZE}
+    url=COMPRAS_API+"?"+urllib.parse.urlencode(query)
+    with urllib.request.urlopen(urllib.request.Request(url,headers={"Accept":"application/json","User-Agent":"Transparencia-SP/1.8 (consulta de dados públicos)"}),timeout=REQUEST_TIMEOUT) as r:
+        if r.status==204:return None
+        raw=json.load(r)
+    if not isinstance(raw.get("resultado"),list):raise ValueError("Compras.gov.br: formato de resposta não reconhecido")
+    rows=[]
+    for r in raw["resultado"]:
+        if str(r.get("codigoModalidade"))!=str(COMP_MOD[mod]):raise ValueError("modalidade Compras.gov.br divergente")
+        rows.append({"numeroControlePNCP":r.get("numeroControlePNCP"),"orgaoEntidade":{"cnpj":r.get("orgaoEntidadeCnpj"),"razaoSocial":r.get("orgaoEntidadeRazaoSocial"),"esferaId":r.get("orgaoEntidadeEsferaId")},"unidadeOrgao":{"codigoIbge":r.get("unidadeOrgaoCodigoIbge")},"modalidadeId":r.get("modalidadeIdPncp"),"modalidadeNome":r.get("modalidadeNome"),"situacaoCompraNome":"Excluída na fonte" if r.get("contratacaoExcluida") is True else r.get("situacaoCompraNomePncp"),"objetoCompra":r.get("objetoCompra"),"valorTotalEstimado":r.get("valorTotalEstimado"),"dataPublicacaoPncp":r.get("dataPublicacaoPncp")})
+    return {"totalRegistros":raw.get("totalRegistros"),"totalPaginas":raw.get("totalPaginas"),"data":rows}
+
+
+def extract(kind,selector,start,end,get=api_get,deadline=float("inf"),source="pncp"):
     rows=[];ids=set();page=1;expected=None
     while True:
         if time.monotonic()>deadline:raise TimeoutError("limite de execução")
@@ -68,7 +86,11 @@ def extract(kind,selector,start,end,get=api_get,deadline=float("inf")):
             break
         if pages<1 or not data["data"]:raise ValueError("página incompleta")
         for raw in data["data"]:
-            r=normalized(raw,kind,selector,start,end)
+            # Compras.gov.br code 5 may also return presencial PNCP 7.
+            # Validate all returned records before excluding the known other modality.
+            effective=selector
+            if source=="compras" and selector.endswith(":6") and str(raw.get("modalidadeId"))=="7":effective=selector[:-1]+"7"
+            r=normalized(raw,kind,effective,start,end)
             if r["numeroControlePNCP"] in ids:raise ValueError("registro repetido em páginas")
             ids.add(r["numeroControlePNCP"]);rows.append(r)
         if page>=pages:
@@ -76,7 +98,9 @@ def extract(kind,selector,start,end,get=api_get,deadline=float("inf")):
             break
         page+=1
         time.sleep(.12)
-    return {"kind":kind,"selector":selector,"start":start,"end":end,"extractedAt":utc(),"count":len(rows),"rows":sorted(rows,key=lambda x:(x["dataPublicacaoPncp"],x["numeroControlePNCP"]),reverse=True)}
+    returned=len(rows)
+    if source=="compras":rows=[r for r in rows if str(r["modalidadeId"])==selector.split(":")[1]]
+    return {"kind":kind,"selector":selector,"start":start,"end":end,"source":source,"extractedAt":utc(),"count":len(rows),"sourceCount":returned,"rows":sorted(rows,key=lambda x:(x["dataPublicacaoPncp"],x["numeroControlePNCP"]),reverse=True)}
 
 def quarter(today,offset):
     num=today.year*4+(today.month-1)//3-offset;y,q=divmod(num,4);m=q*3+1
@@ -96,7 +120,9 @@ def open_city(city,code):
 def municipal_org(row):
     o=row["orgaoEntidade"];name=o["razaoSocial"].upper()
     return o["esferaId"]=="M" or bool(re.search(r"\b(MUNICIPIO DE|MUNICÍPIO DE|PREFEITURA MUNICIPAL|CAMARA MUNICIPAL|CÂMARA MUNICIPAL)\b",name))
-def main():
+def main(source="pncp"):
+    global DEST
+    if source=="compras":DEST=ROOT/"updates"/"compras-pncp"
     cities=json.loads((ROOT/"municipios.js").read_text().strip().removeprefix("window.TCESP_CITIES=").removesuffix(";"))
     ibge=json.loads((ROOT/"updates"/"ibge.json").read_text())
     today=dt.datetime.now(ZoneInfo("America/Sao_Paulo")).date();deadline=time.monotonic()+BUDGET
@@ -117,7 +143,7 @@ def main():
             if age<(18*3600 if end==today.isoformat() else 7*86400):return True
         requests+=1
         try:
-            fresh=extract(kind,selector,start,end,deadline=deadline)
+            fresh=extract(kind,selector,start,end,get=compras_get if source=="compras" else api_get,deadline=deadline,source=source)
             d["partitions"][key]=fresh;d["failures"].pop(key,None);success+=1;consecutive=0
             if kind=="editais":
                 for r in fresh["rows"]:
@@ -126,9 +152,10 @@ def main():
             print(f"OK {d['city']} {kind} {selector} {start} a {end}: {fresh['count']}",flush=True)
         except Exception as e:
             errors+=1;consecutive+=1
+            if isinstance(getattr(e,"reason",None),ssl.SSLCertVerificationError):consecutive=6
             d["failures"][key]={"kind":kind,"selector":selector,"start":start,"end":end,"attemptedAt":utc(),"reason":str(e)[:250]}
             print(f"FALHA {d['city']} {kind} {selector} {start}: {str(e)[:220]}",flush=True)
-        d["checkedAt"]=utc();atomic(DEST/(d["city"]+".json"),d)
+        d["source"]=source;d["checkedAt"]=utc();atomic(DEST/(d["city"]+".json"),d)
         time.sleep(.16);return True
     # Recent quarter, then previous one. Contracts use discovered municipal bodies only.
     for offset in (0,1):
@@ -137,6 +164,7 @@ def main():
             for d in states.values():
                 if not update(d,"editais",d["code"]+":"+mod,start,end):break
         for d in states.values():
+            if source=="compras":continue
             for org in sorted(d["orgs"],key=lambda x:(not any(t in d["orgs"][x].upper() for t in ("PREFEITURA","MUNICIPIO","MUNICÍPIO","CAMARA","CÂMARA")),x))[:6]:
                 if not update(d,"contratos",org,start,end):break
     # One additional historical quarter per run, as budget permits.
@@ -146,13 +174,13 @@ def main():
             if all(f"editais|{d['code']}:{m}|{start}" in d["partitions"] for m in MODS):continue
             for mod in MODS:
                 if not update(d,"editais",d["code"]+":"+mod,start,end):break
-            for org in sorted(d["orgs"])[:6]:
+            for org in (sorted(d["orgs"])[:6] if source=="pncp" else []):
                 if not update(d,"contratos",org,start,end):break
             break
     for d in states.values():
         if not (DEST/(d["city"]+".json")).exists():
-            d["checkedAt"]=utc();atomic(DEST/(d["city"]+".json"),d)
-    print(f"PNCP: {success} partições extraídas, {errors} falhas, {requests} tentativas; dados anteriores preservados.",flush=True)
+            d["source"]=source;d["checkedAt"]=utc();atomic(DEST/(d["city"]+".json"),d)
+    print(f"{source}: {success} partições extraídas, {errors} falhas, {requests} tentativas; dados anteriores preservados.",flush=True)
     if errors or not requests and not any(d["partitions"] for d in states.values()):sys.exit(1)
 
 def self_test():
@@ -168,6 +196,9 @@ def self_test():
     except ValueError:pass
     else:raise AssertionError("contagem divergente aceita")
     assert quarter(dt.date(2026,12,20),1)==("2026-07-01","2026-09-30")
+    presencial=dict(r,modalidadeId=7,numeroControlePNCP="10558895000138-1-2/2026")
+    q=extract(*args,get=lambda *a:{"data":[r,presencial],"totalRegistros":2,"totalPaginas":1},source="compras")
+    assert q["count"]==1 and q["sourceCount"]==2 and q["source"]=="compras"
     print("PNCP self-test OK")
 if __name__=="__main__":
-    self_test() if "--self-test" in sys.argv else main()
+    self_test() if "--self-test" in sys.argv else main("compras" if "--compras" in sys.argv else "pncp")

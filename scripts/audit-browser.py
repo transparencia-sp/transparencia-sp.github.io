@@ -103,7 +103,7 @@ def check_page(page, viewport, mobile):
         choose("qualidade")
         button=page.locator("#qualitySec [data-quality-check]")
         if button.is_enabled(): button.click(timeout=30000)
-        page.wait_for_function("document.querySelector('[data-quality-out]').children.length===5",timeout=45000)
+        page.wait_for_function("document.querySelector('[data-quality-out]').children.length===6",timeout=45000)
         return page.locator("[data-quality-out]").inner_text()
     record(("mobile" if mobile else "desktop")+" diagnóstico das fontes",quality)
     if not mobile:

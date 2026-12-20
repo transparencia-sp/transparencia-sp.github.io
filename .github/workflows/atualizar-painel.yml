@@ -87,6 +87,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 6
         run: python3 scripts/update-pncp.py
+      - name: Consultar base complementar de editais Compras.gov.br
+        id: compras
+        continue-on-error: true
+        timeout-minutes: 6
+        run: python3 scripts/update-pncp.py --compras
       - name: Registrar situação real das extrações
         if: always()
         env:
@@ -94,13 +99,15 @@ jobs:
           CGU_OUTCOME: ${{ steps.cgu.outcome }}
           IBGE_OUTCOME: ${{ steps.ibge.outcome }}
           PNCP_OUTCOME: ${{ steps.pncp.outcome }}
+          COMPRAS_OUTCOME: ${{ steps.compras.outcome }}
         run: |
           echo "### Extrações complementares" >> "$GITHUB_STEP_SUMMARY"
           echo "- TSE: $TSE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           echo "- CGU: $CGU_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           echo "- IBGE: $IBGE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           echo "- PNCP: $PNCP_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$TSE_OUTCOME" = failure ] || [ "$CGU_OUTCOME" = failure ] || [ "$IBGE_OUTCOME" = failure ] || [ "$PNCP_OUTCOME" = failure ]; then
+          echo "- Compras.gov.br: $COMPRAS_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$COMPRAS_OUTCOME" = failure ] || [ "$TSE_OUTCOME" = failure ] || [ "$CGU_OUTCOME" = failure ] || [ "$IBGE_OUTCOME" = failure ] || [ "$PNCP_OUTCOME" = failure ]; then
             echo "::warning::Uma extração complementar falhou; bases anteriores preservadas."
           fi
       - name: Gerar cadastro de fornecedores para busca por nome
