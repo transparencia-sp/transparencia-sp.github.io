@@ -6,6 +6,9 @@ on:
       - 'app.js'
       - 'diarias.js'
       - 'folha.js'
+      - 'ciclo.js'
+      - 'scripts/update-ciclo.py'
+      - 'scripts/ciclo.test.cjs'
       - 'updates/folha/**'
       - 'scripts/update-folha.py'
       - 'scripts/folha.test.cjs'
@@ -33,6 +36,9 @@ jobs:
           node --check app.js
           node --check diarias.js
           node --check folha.js
+          node --check ciclo.js
+          node --test scripts/ciclo.test.cjs
+          python3 scripts/update-ciclo.py --self-test
           node --test scripts/folha.test.cjs
           python3 scripts/update-folha.py --self-test
           python3 scripts/update-folha.py --verify
