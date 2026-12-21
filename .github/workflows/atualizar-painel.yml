@@ -170,7 +170,8 @@ jobs:
         run: python3 scripts/update-ciclo.py --backfill
       - name: Registrar situação da trilha contratual
         if: always()
-        run: echo "- Trilha contratual municipal: ${{ steps.ciclo.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "- Trilha contratual municipal: ${{ steps.ciclo.outcome }}" >> "$GITHUB_STEP_SUMMARY"
       - name: Gerar cadastro de fornecedores para busca por nome
         run: node scripts/build-supplier-index.cjs
       - name: Atualizar fotografias estaduais de fornecedores TCESP (lote limitado)
