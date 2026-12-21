@@ -50,8 +50,16 @@ ciclo_old_bytes=json.dumps(ciclo_old,ensure_ascii=False,separators=(",",":")).en
 ciclo_old_hash=hashlib.sha256(ciclo_old_bytes).hexdigest()
 ciclo_current_hash=ciclo_manifest["years"]["2026"]["sha256"]
 ciclo_history={"schema":1,"city":"mendonca","entity":"1","years":{"2026":[{"file":"2026/"+ciclo_old_hash+".json","sha256":ciclo_old_hash,"signature":"b"*64,"checkedAt":ciclo_old["checkedAt"],"count":1,"details":0},{"file":"2026/"+ciclo_current_hash+".json","sha256":ciclo_current_hash,"signature":"c"*64,"checkedAt":ciclo_time,"count":1,"details":1}]}}
+obras_time="2026-12-21T00:00:00Z"
+obras_row=["2026.019.12345","Encerrada","Individual","Convênio","PARLAMENTAR TESTE","TESTE","PAVIMENTAÇÃO TESTE","PREFEITURA MUNICIPAL DE MENDONCA","MENDONÇA","R$ 80,00","R$ 80,00"]
+obras_fields={"Número da Emenda":obras_row[0],"CNPJ do Beneficiário":"46.935.110/0001-46","Exercício":"2026","Origem":"Estadual","Localização do Gasto":"MENDONÇA","Descrição do Objeto:":obras_row[6],"Parlamentar":obras_row[4],"Valor Previsto:":"R$ 80,00","Valor da Contrapartida:":"R$ 20,00","Valor Global:":"R$ 100,00"}
+obras_pack={"schema":1,"city":"mendonca","source":"https://www.transparencia.sp.gov.br/EmendasParlamentares/Concedidas","sourceSha256":"a"*64,"captureMethod":"browser-rendered-table","checkedAt":obras_time,"filter":{"location":"MENDONÇA","origin":"Estadual","years":"Todos"},"sourceCount":1,"rows":[obras_row],"details":[{"fields":obras_fields,"finance":[["2026","R$ 80,00","R$ 80,00","R$ 80,00"]],"documents":[{"title":"Termo teste","url":"https://demandas.spsempapel.sp.gov.br/demandas/documento/A12345"}]}]}
+obras_bytes=json.dumps(obras_pack,ensure_ascii=False,separators=(",",":")).encode()
+obras_manifest={"schema":1,"city":"mendonca","file":"emendas-estaduais.json","sha256":hashlib.sha256(obras_bytes).hexdigest(),"checkedAt":obras_time,"count":1,"details":1}
 def route(r):
  url=r.request.url
+ if "/updates/obras/mendonca/manifest.json" in url:r.fulfill(json=obras_manifest);return
+ if "/updates/obras/mendonca/emendas-estaduais.json" in url:r.fulfill(content_type="application/json",body=obras_bytes);return
  if "/updates/ciclo/mendonca/history/manifest.json" in url:r.fulfill(json=ciclo_history);return
  if "/updates/ciclo/mendonca/history/2026/"+ciclo_old_hash+".json" in url:r.fulfill(content_type="application/json",body=ciclo_old_bytes);return
  if "/updates/ciclo/mendonca/manifest.json" in url:r.fulfill(json=ciclo_manifest);return
@@ -527,6 +535,25 @@ def run(browser,mobile=False):
  page.locator("[data-ciclo-run]").click()
  page.locator("[data-ciclo-results] tbody tr").wait_for()
  assert "1 de 1 contratos PJ" in page.locator("[data-ciclo-status]").inner_text()
+ page.locator("[data-obras] summary").first.click()
+ page.locator("[data-obras-table] tbody tr").wait_for()
+ page.get_by_label("Categoria de obra").select_option("building")
+ assert page.locator("[data-obras-table] tbody tr").count()==0
+ page.get_by_label("Categoria de obra").select_option("paving")
+ assert page.locator("[data-obras-table] tbody tr").count()==1
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV de obras",exact=True).click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
+ page.locator("[data-obras-emendas] tbody tr button").click(timeout=30000)
+ assert "R$ 100,00" in page.locator("[data-obras-emenda-fields]").inner_text()
+ assert "NÃO VINCULADO" in page.locator("[data-obras-candidates]").inner_text()
+ with page.expect_popup() as op:page.get_by_role("button",name="PDF / JSON da emenda estadual",exact=True).click()
+ obs=op.value;obs.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with obs.expect_download() as dw:obs.get_by_role("button",name="Baixar anexo JSON").click()
+ assert json.loads(Path(dw.value.path()).read_text())["evidence"]["linkage"]=="not-established"
+ with obs.expect_download() as dw:obs.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ obs.close()
+ page.locator("[data-obras] summary").first.click()
  page.locator("[data-ciclo-radar] summary").first.click()
  page.locator("[data-ciclo-radar-table] tbody tr").wait_for()
  assert "5%" in page.locator("[data-ciclo-radar-table]").inner_text()
