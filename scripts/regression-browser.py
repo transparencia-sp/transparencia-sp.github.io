@@ -563,7 +563,7 @@ def run(browser,mobile=False):
  assert "não atribuímos" in page.locator("[data-rastreamento-detail]").inner_text()
  page.locator("[data-rastreamento-cadastro] summary").click()
  page.get_by_label("Pesquisar cadastro municipal de emendas").fill("202623560001")
- assert page.locator("[data-rastreamento-cadastro-table] tbody tr").count()==1
+ assert page.locator("[data-rastreamento-cadastro-table] tbody tr").count()==2
  page.locator("[data-rastreamento] summary").first.click()
  page.locator("[data-obras] summary").first.click()
  page.locator("[data-obras-table] tbody tr").wait_for()
