@@ -1,0 +1,454 @@
+{
+  "jose-bonifacio": {
+    "contractsAt": "2026-12-21T22:51:40.004Z",
+    "contractsCount": 110,
+    "cadAt": "2026-12-21T22:52:58.532Z",
+    "cadCount": 20,
+    "generalCount": 8093,
+    "generalAt": "2026-12-21",
+    "generalPeriod": "01/06–30/06/2026 (a fonte devolveu lançamentos anteriores; valores do recorte)",
+    "contracts": [
+      [
+        "0016/26",
+        2026,
+        "45.241.905/0001-91",
+        "R & T Serviços Terceirizados Ltda.",
+        "Execução de reforma e remodelação da Praça “Alexandre Volpi”",
+        "2026-06-02",
+        "298235,11",
+        "0",
+        "298235,11",
+        "0",
+        ""
+      ],
+      [
+        "0005/26",
+        2026,
+        "46.044.392/0001-91",
+        "Construmedici Engenharia e Comércio Ltda.",
+        "Execução das obras de construção de 40 (quarenta) unidades h",
+        "2026-03-18",
+        "5713112,84",
+        "0",
+        "5713112,84",
+        "0",
+        ""
+      ],
+      [
+        "0003/26",
+        2026,
+        "22.637.232/0001-98",
+        "Contato Engenharia Ltda.",
+        "Construção de Piscina Aquecida, localizada na Rua Sebastião ",
+        "2026-02-12",
+        "708689,67",
+        "0",
+        "708689,67",
+        "250003,43",
+        ""
+      ],
+      [
+        "0002/26",
+        2026,
+        "45.241.905/0001-91",
+        "R & T Serviços Terceirizados Ltda.",
+        "Execução de obras de infraestrutura, Construção de Praça Púb",
+        "2026-01-29",
+        "639448,43",
+        "0",
+        "639448,43",
+        "639448,43",
+        ""
+      ],
+      [
+        "0001/26",
+        2026,
+        "14.173.369/0001-00",
+        "LGR Construtora Ltda.",
+        "Execução das obras de construção de Ginásio de Esporte, na A",
+        "2026-01-16",
+        "4432375,5",
+        "427407,73",
+        "4859783,23",
+        "2821476,89",
+        ""
+      ],
+      [
+        "0016/25",
+        2025,
+        "00.623.468/0001-32",
+        "Copel Construções Indústria e Comércio Ltda.",
+        "Construção de Pontes em Aduela Pré-Moldada, sobre o córrego",
+        "2025-07-29",
+        "2961531,44",
+        "0",
+        "0",
+        "1357227,63",
+        ""
+      ],
+      [
+        "0014/25",
+        2025,
+        "25.276.950/0001-74",
+        "Pina Construtora e Serviços Ltda.",
+        "Execução de obras de Construção de Centro de Atenção Psicoss",
+        "2025-05-30",
+        "2339999,99",
+        "67169,94",
+        "67169,94",
+        "2407169,93",
+        ""
+      ],
+      [
+        "0007/25",
+        2025,
+        "37.441.846/0001-77",
+        "Noroeste Paulista Construtora Ltda. - EPP",
+        "Execução de obras de construção de uma Quadra de Tênis, loca",
+        "2025-04-22",
+        "196980,99",
+        "0",
+        "0",
+        "0",
+        ""
+      ],
+      [
+        "0005/24",
+        2024,
+        "49.681.778/0001-00",
+        "Coplan Construtora Planalto Ltda.",
+        "Execução de recapeamento asfáltico tipo CBUQ (concreto betum",
+        "2024-04-04",
+        "6149972,55",
+        "153004,39",
+        "0",
+        "0",
+        ""
+      ],
+      [
+        "0011/23",
+        2023,
+        "25.069.864/0001-90",
+        "HR Estruturas Ltda. - EPP",
+        "Execução das obras de construção de equipamento comunitário",
+        "2023-03-24",
+        "744198,91",
+        "0",
+        "329568,64",
+        "0",
+        ""
+      ],
+      [
+        "0054/22",
+        2022,
+        "25.069.864/0001-90",
+        "HR Estruturas Ltda. - EPP",
+        "Execução das obras de reforma e ampliação da UBS/ESF “Waldo",
+        "2022-07-20",
+        "905110,12",
+        "391153,41",
+        "0",
+        "0",
+        ""
+      ]
+    ],
+    "cad": [
+      [
+        "2024.029.62816",
+        2024,
+        "DANIEL SOARES",
+        "ESTADUAL",
+        "RECAPEAMENTO ASFALTICO EM VIAS DO MUNICIPIO DE JOSÉ BONIFÁCIO-SP",
+        "Artigo 175A da Constituiçao do Estado de São Paulo",
+        "500000",
+        "501601,84",
+        "743900,02",
+        "743900,02",
+        "743900,02"
+      ],
+      [
+        "2026.019.81883",
+        2026,
+        "CARLÃO PIGNATARI",
+        "ESTADUAL",
+        "execução de 1.956,23 m² em serviços para reforma da Praça Alexandre Volpi a serem realizados na Rua José Ruíz Leão, Bairro Jardim Cristo Rei",
+        "Convenio SGRIESP nº 100808/2026",
+        "250000",
+        "252231",
+        "298235,11",
+        "0",
+        "0"
+      ],
+      [
+        "2026.029.79593",
+        2026,
+        "DANIEL SOARES",
+        "ESTADUAL",
+        "Descrição do Projeto da Praça: retirada de piso em pedra portuguesa (3.109,93 m²), regularização da área, execução de piso em concreto estampado (3.271,43 m²) e piso de concreto para estacionamento (942,02 m²), construção de bancos em alvenaria (61 m²), instalação de 18 bancos de concreto e plantio de grama (1.000 m²) e modernização de iluminação com 06 cruzetas, 24 iluminárias públicas, 08 refletores e 09 iluminárias corpo tubular em alumínio",
+        "Artigo 175-A da Constituição do Estado de São Paulo",
+        "500000",
+        "527378,18",
+        "495737,39",
+        "113854,28",
+        "113854,28"
+      ],
+      [
+        "25170006",
+        2026,
+        "VINICIUS CARVALHO",
+        "FEDERAL",
+        "Pavimentação: Adequação De Vias, Pontes, Travessias e Obras de Artes Especiais em Área Urbana - Ministério das Cidades",
+        "Constituiçã Federal Artigo 166-A",
+        "995000",
+        "1039071,43",
+        "1154169,55",
+        "0",
+        "0"
+      ]
+    ],
+    "details": [
+      [
+        "7012",
+        "GL",
+        "10713",
+        "2026-06-08",
+        "45.241.905/0001-91",
+        "0016/26",
+        "801003 - SGRIESP Conv. nº 100808/2026",
+        "Ref. a execução de reforma e remodelação da Praça \"Alexandre Volpi\", no bairro Jardim Cristo Rei, no Município de José Bonifácio/SP, mediante Convênio nº 100808/2026.",
+        "250000",
+        "0",
+        "0",
+        "2026-12-21",
+        null
+      ],
+      [
+        "7013",
+        "GL",
+        "10714",
+        "2026-06-08",
+        "45.241.905/0001-91",
+        "0016/26",
+        "801003 - SGRIESP Conv. nº 100808/2026",
+        "Ref. a execução de reforma e remodelação da Praça \"Alexandre Volpi\", no bairro Jardim Cristo Rei, no Município de José Bonifácio/SP, mediante Convênio nº 100808/2026.",
+        "48235,11",
+        "0",
+        "0",
+        "2026-12-21",
+        null
+      ]
+    ]
+  },
+  "sales": {
+    "contractsAt": "2026-12-21T22:53:04.637Z",
+    "contractsCount": 235,
+    "cadAt": "2026-12-21T22:52:58.930Z",
+    "cadCount": 17,
+    "generalCount": 13917,
+    "generalAt": "2026-12-21",
+    "generalPeriod": "01/01–31/12/2026",
+    "contracts": [
+      [
+        "0048/26",
+        2026,
+        "49.681.778/0001-00",
+        "COPLAN CONSTRUTORA PLANALTO LTDA",
+        "Recapeamento de vias públicas",
+        "2026-11-19",
+        "1009061,07",
+        "0",
+        "1009061,07",
+        "0",
+        ""
+      ],
+      [
+        "0023/26",
+        2026,
+        "17.489.321/0001-02",
+        "J K M CONSTRUTORA DE SALES LTDA",
+        "CONSTRUÇÃO DE 20 UNIDADES HABITACIONAIS - CONTRATO REPASSE 9",
+        "2026-06-16",
+        "2606000",
+        "0",
+        "2606000",
+        "0",
+        ""
+      ],
+      [
+        "0020/26",
+        2026,
+        "17.489.321/0001-02",
+        "J K M CONSTRUTORA DE SALES LTDA",
+        "CONSTRUÇÃO DE BARRACÃO - CONVÊNIO N° 100514/2025",
+        "2026-05-28",
+        "334000",
+        "0",
+        "334000",
+        "327584,02",
+        ""
+      ],
+      [
+        "0005/26",
+        2026,
+        "03.006.181/0001-51",
+        "MONFER ENGENHARIA LTDA.",
+        "ELABORAÇÃO DE PROJETOS DE INFRAESTRUTURA JARDIM DAS ACÁCIAS ",
+        "2026-03-16",
+        "54400",
+        "54400",
+        "54400",
+        "19800",
+        ""
+      ],
+      [
+        "0007/26",
+        2025,
+        "17.378.751/0001-49",
+        "Lira Construcoes e Infraestrutura Ltda",
+        "Construção de 25 unidades habitacionais programa sub-50 MCMV",
+        "2026-03-18",
+        "3170000",
+        "0",
+        "3170000",
+        "0",
+        ""
+      ],
+      [
+        "0191/24",
+        2024,
+        "55.297.407/0001-14",
+        "FAIJO PROJETOS E CONSTRUCOES LTDA",
+        "CONTRATAÇÃO DE EMPRESA PARA REFORMA DO SISTEMA DE ABASTECIME",
+        "2024-09-17",
+        "235000",
+        "0",
+        "0",
+        "0",
+        ""
+      ],
+      [
+        "0211/23",
+        2023,
+        "12.011.263/0001-85",
+        "C & M CONSTRUTORA UCHOA LTDA -ME",
+        "CONTRATAÇÃO DE EMPRESA PARA REFORMA DO TELHADO DO ESCOLA CLO",
+        "2023-12-05",
+        "286746,54",
+        "0",
+        "0",
+        "0",
+        ""
+      ],
+      [
+        "0093/23",
+        2023,
+        "45.971.211/0001-00",
+        "CONSTRUTORA A. D. LTDA",
+        "CONTRATAÇÃO DE EMPRESA ESPECIALIZADA PARA REFORMA E ADEQUAÇÃ",
+        "2023-10-04",
+        "230353,35",
+        "0",
+        "0",
+        "0",
+        ""
+      ]
+    ],
+    "cad": [
+      [
+        "2025.019.71279",
+        2025,
+        "CARLÃO PIGNATARI",
+        "ESTADUAL",
+        "TRANSFERÊNCIA DE RECURSOS FINANCEIROS PARA EXECUÇÃO DE CONSTRUÇÃO DE BARRACÃO NA AV: JOAQUIM SAMPAIO, JARDIM PLANALTO, NO MUNICÍPIO DE SALES.SP. COMPREENDENDO A EDIFICAÇÃO DE ESTRUTURA COM ÁREA DE 288,00 M², INCLUINDO SERVIÇOS PRELIMINARES, FUNDAÇÃO, SUPERESTRUTURA E DEMAIS ETAPAS PREVISTAS NO PLANO DE TRABALHO VINCULADO AO CONVÊNIO Nº 100514/2025.",
+        "CONVÊNIO Nº 100514/2025 - DECRETO ESTADUAL Nº 66.173/2021",
+        "200000",
+        "200000",
+        "200000",
+        "200000",
+        "140104,19"
+      ],
+      [
+        "2022.132.43913",
+        2022,
+        "LUIZ CARLOS MOTTA",
+        "ESTADUAL",
+        "EXECUÇÃO DE OBRAS DE RECAPEAMENTO ASFÁLTICO EM VIAS PÚBLICAS CONFORME CONVÊNIO Nº 104051/2022, VINCULADO À EMENDA PARLAMENTAR Nº 2022.131.43913 DE AUTORIA DO DEPUTADO LUIZ CARLOS MOTTA.",
+        "CONVÊNIO Nº 104051/2022",
+        "100000",
+        "0,27",
+        "0",
+        "0",
+        "0"
+      ]
+    ],
+    "details": [
+      [
+        "6331",
+        "GL",
+        "8337",
+        "2026-05-30",
+        "17.489.321/0001-02",
+        "0020/26",
+        "801004 - TRANSF.ESTADO  EMENDA PARL.CONST BARRA",
+        "CONTRATAÇÃO DE EMPRESA ESPECIALIZADA PARA EXECUÇÃO DA CONSTRUÇÃO DE BARRACÃO NA AVENIDA JOAQUIM SAMPAIO, JARDIM PLANALTO, NESTE MUNICÍPIO DE SALES, CONSTANTE DO TERMO DE CONVÊNIO N.º 100514/2025.",
+        "200000",
+        "200000",
+        "140104,19",
+        "2026-12-21",
+        [
+          [
+            "17576",
+            "2026-07-02",
+            "12240",
+            "367,2",
+            "11872,8"
+          ],
+          [
+            "17799",
+            "2026-08-13",
+            "74279,91",
+            "2228,4",
+            "72051,51"
+          ],
+          [
+            "19219",
+            "2026-10-20",
+            "53584,28",
+            "1607,53",
+            "51976,75"
+          ]
+        ]
+      ],
+      [
+        "6332",
+        "GL",
+        "8338",
+        "2026-05-30",
+        "17.489.321/0001-02",
+        "0020/26",
+        "801004 - TRANSF.ESTADO  EMENDA PARL.CONST BARRA",
+        "CONTRATAÇÃO DE EMPRESA ESPECIALIZADA PARA EXECUÇÃO DA CONSTRUÇÃO DE BARRACÃO NA AVENIDA JOAQUIM SAMPAIO, JARDIM PLANALTO, NESTE MUNICÍPIO DE SALES, CONSTANTE DO TERMO DE CONVÊNIO N.º 100514/2025.",
+        "134000",
+        "127584,02",
+        "28200,89",
+        "2026-12-21",
+        [
+          [
+            "17569",
+            "2026-07-02",
+            "8200,89",
+            "246,03",
+            "7954,86"
+          ],
+          [
+            "18346",
+            "2026-09-09",
+            "20000",
+            "0",
+            "20000"
+          ]
+        ]
+      ]
+    ]
+  }
+}

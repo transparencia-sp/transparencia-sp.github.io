@@ -60,6 +60,8 @@ trace_bytes=(root/"updates/obras/mendonca/rastreamento-2026.json").read_bytes()
 trace_manifest=json.loads((root/"updates/obras/mendonca/rastreamento-manifest.json").read_text())
 def route(r):
  url=r.request.url
+ if "/updates/obras/regional/manifest.json" in url:r.fulfill(json=json.loads((root/"updates/obras/regional/manifest.json").read_text()));return
+ if "/updates/obras/regional/regional-2026.json" in url:r.fulfill(content_type="application/json",body=(root/"updates/obras/regional/regional-2026.json").read_bytes());return
  if "/updates/obras/mendonca/rastreamento-manifest.json" in url:r.fulfill(json=trace_manifest);return
  if "/updates/obras/mendonca/rastreamento-2026.json" in url:r.fulfill(content_type="application/json",body=trace_bytes);return
  if "/updates/obras/mendonca/manifest.json" in url:r.fulfill(json=obras_manifest);return
@@ -539,6 +541,36 @@ def run(browser,mobile=False):
  page.locator("[data-ciclo-run]").click()
  page.locator("[data-ciclo-results] tbody tr").wait_for()
  assert "1 de 1 contratos PJ" in page.locator("[data-ciclo-status]").inner_text()
+ page.locator("[data-observatorio-regional] summary").first.click()
+ page.locator("[data-observatorio-regional-table] tbody tr").first.wait_for(timeout=30000)
+ assert "31 contratos" in page.locator("[data-observatorio-regional-status]").inner_text()
+ page.get_by_label("Pesquisar observatório regional").fill("Pignatari")
+ assert page.locator("[data-observatorio-regional-table] tbody tr").count()==3
+ page.get_by_label("Evidência regional").select_option("documented")
+ assert page.locator("[data-observatorio-regional-table] tbody tr").count()==2
+ page.locator("[data-observatorio-regional-table] tbody tr").filter(has_text="Sales").get_by_role("button",name="Examinar contrato").click()
+ assert "100514/2025" in page.locator("[data-observatorio-regional-details]").inner_text()
+ assert "140.104,19" in page.locator("[data-observatorio-regional-details]").inner_text()
+ with page.expect_popup() as pr:page.get_by_role("button",name="PDF / JSON da ficha regional",exact=True).click()
+ rr=pr.value;rr.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with rr.expect_download() as dw:rr.get_by_role("button",name="Baixar anexo JSON").click()
+ assert json.loads(Path(dw.value.path()).read_text())["evidence"]["record"]["city"]=="sales"
+ with rr.expect_download() as dw:rr.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ rr.close()
+ page.get_by_label("Pesquisar observatório regional").fill("Coplan")
+ page.get_by_label("Evidência regional").select_option("regional")
+ assert page.locator("[data-observatorio-regional-table] tbody tr").count()==2
+ page.locator("[data-observatorio-regional-table] tbody tr").first.get_by_role("button",name="Examinar contrato").click()
+ page.get_by_role("button",name="Outras cidades deste CNPJ").click()
+ assert page.get_by_label("Pesquisar observatório regional").input_value()=="49681778000100"
+ assert page.locator("[data-observatorio-regional-table] tbody tr").count()==2
+ with page.expect_download() as dr:page.get_by_role("button",name="CSV regional",exact=True).click()
+ assert len(list(csv.reader(io.StringIO(Path(dr.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==3
+ page.get_by_label("Consulta regional").select_option("emendas")
+ page.get_by_label("Pesquisar observatório regional").fill("Carlão Pignatari")
+ assert page.locator("[data-observatorio-regional-table] tbody tr").count()>=3
+ page.locator("[data-observatorio-regional] summary").first.click()
  page.locator("[data-rastreamento] summary").first.click()
  page.locator("[data-rastreamento-table] tbody tr").first.wait_for(timeout=30000)
  assert "32 empenhos originais" in page.locator("[data-rastreamento-status]").inner_text()
