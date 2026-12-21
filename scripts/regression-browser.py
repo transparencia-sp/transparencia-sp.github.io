@@ -48,7 +48,7 @@ def route(r):
   months={}
   for key,label in [("2026-10","Outubro"),("2026-11","Novembro")]:
    mon=key[5:];src=base_url+"/VersaoJson/Pessoal/?ConectarExercicio=2026&Listagem=Servidores&Empresa="+entity+"&Ano=2026&MesFinalPeriodo="+mon
-   rows=[["NOROMIX TESTE",100000,20000,80000,"CARGO TESTE","UNIDADE TESTE",40],["NOROMIX TESTE",None,None,0,"","",None],["PESSOA TESTE",200000,50000,150000,"CARGO TESTE","UNIDADE TESTE",40]] if city=="mendonca" else [["PESSOA TESTE",200000,50000,150000,"CARGO TESTE","UNIDADE TESTE",40]]
+   rows=[["NOROMIX TESTE",100000,20000,80000,"CARGO TESTE","UNIDADE TESTE",40],["NOROMIX TESTE",None,None,0,"","",None],["PESSOA TESTE",200000 if key=="2026-11" else 100000,50000,150000 if key=="2026-11" else 50000,"CARGO TESTE","UNIDADE TESTE",40]] if city=="mendonca" else [["PESSOA TESTE",200000,50000,150000,"CARGO TESTE","UNIDADE TESTE",40]]
    pack_={"schema":1,"city":city,"entity":entity,"key":key,"source":src,"sourceSha256":"a"*64,"checkedAt":"2026-12-21T00:00:00Z","captureMethod":"api-http","reference":"Folha Mensal - "+label,"rows":rows}
    payload=json.dumps(pack_,ensure_ascii=False,separators=(",",":")).encode()
    months[key]={"file":key+".json","sha256":hashlib.sha256(payload).hexdigest(),**{k:pack_[k] for k in ("source","sourceSha256","checkedAt","captureMethod","reference")},"count":len(rows),"names":len(set(x[0] for x in rows)),"gross":sum(x[1] or 0 for x in rows),"discount":sum(x[2] or 0 for x in rows),"net":sum(x[3] or 0 for x in rows),"missing":[sum(x[i] is None for x in rows) for i in (1,2,3)],"positive":sum(bool(x[1] and x[1]>0) for x in rows),"mismatch":0}
@@ -347,6 +347,25 @@ def run(browser,mobile=False):
  assert page.locator("[data-folha-table] tbody tr").count()==3
  assert page.locator("[data-folha-compare-table] tbody tr").count()==2
  assert "3" in page.locator("[data-folha-official] .cards").inner_text()
+ page.locator("[data-folha-coverage] summary").click()
+ assert page.locator("[data-folha-coverage-table] tbody tr").count()>=2
+ page.locator("[data-folha-distribution] summary").click()
+ assert page.locator("[data-folha-distribution-table] tbody tr").count()==5
+ page.locator("[data-folha-intelligence] summary").click()
+ page.get_by_role("button",name="Comparar remunerações",exact=True).click()
+ page.locator("[data-folha-variations-table]").wait_for()
+ assert page.locator("[data-folha-variations-table] tbody tr").count()==1
+ assert "PESSOA TESTE" in page.locator("[data-folha-variations-table]").inner_text()
+ page.get_by_role("button",name="Pesquisar coincidências de nomes",exact=True).click()
+ page.locator("[data-folha-cross-table]").wait_for()
+ assert page.locator("[data-folha-cross-table] tbody tr").count()==2
+ page.get_by_label("Filtrar coincidências por nome",exact=True).fill("INEXISTENTE")
+ assert page.locator("[data-folha-cross-table] tbody tr").count()==0
+ page.get_by_label("Filtrar coincidências por nome",exact=True).fill("PESSOA")
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV de coincidências").click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==3
+ page.locator("[data-folha-intelligence] summary").click()
+
  page.get_by_label("Pesquisar nome ou cargo",exact=True).fill("NOROMIX")
  assert page.locator("[data-folha-table] tbody tr").count()==2
  page.get_by_label("Valor mínimo (R$)",exact=True).fill("1000")

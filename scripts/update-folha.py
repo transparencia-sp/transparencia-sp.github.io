@@ -112,12 +112,19 @@ def selftest():
 def plan(city,backfill):
     today=dt.datetime.now(ZoneInfo("America/Sao_Paulo")).date();last=today.replace(day=1)-dt.timedelta(days=1)
     a=manifest(city);available=a["months"]
-    # The latest completed period is refreshed; missing months are finite bounded backfill.
     latest=(last.year,last.month)
-    candidates=[(last.year,m) for m in range(last.month,0,-1)]
-    if backfill:candidates += [(last.year-1,m) for m in range(12,0,-1)]+[(last.year-2,m) for m in range(12,0,-1)]
-    missing=[k for k in candidates if stamp(*k) not in available and k!=latest]
-    return [latest]+missing[:(4 if backfill else 10)]
+    current=[(last.year,m) for m in range(last.month-1,0,-1)]
+    # Interleave years; prioritize the same reference month for comparison.
+    # Failed missing months move behind unattempted ones, not ahead of all other gaps.
+    order=[last.month]+[m for m in range(12,0,-1) if m!=last.month]
+    historical=[(y,m) for m in order for y in (last.year-1,last.year-2)]
+    def prioritize(candidates):
+        missing=[k for k in candidates if stamp(*k) not in available]
+        return sorted(missing,key=lambda k:a.get("failures",{}).get(stamp(*k),{}).get("checkedAt",""))
+    # Both publication and daily runs advance historical coverage, with a bounded batch.
+    fresh=prioritize(current)[:(3 if backfill else 5)]
+    old=prioritize(historical)[:(4 if backfill else 4)]
+    return [latest]+fresh+old
 if __name__=="__main__":
     ap=argparse.ArgumentParser();ap.add_argument("--self-test",action="store_true");ap.add_argument("--verify",action="store_true");ap.add_argument("--browser-dir",type=Path);ap.add_argument("--backfill",action="store_true")
     a=ap.parse_args()
