@@ -107,6 +107,63 @@ function validateTraceManifest(d,city){
  for(const [k,m] of Object.entries(d.months)){if(!keyOK(k)||m.file!==k+".json"||!hashOK(m.sha256)||!Number.isFinite(Date.parse(m.checkedAt||m.publishedAt))||!["despesas","receitas"].every(t=>Number.isInteger(m[t]?.count)&&m[t].count>0&&Number.isSafeInteger(m[t].totalCents)))throw Error("Competência TCESP inválida")}
  return d
 }
+// Explainable monthly monitoring; signals are observations, never a risk or guilt score.
+const monitorRules={payroll:"Aumento de proventos",daily:"Frequência de diárias",share:"Concentração de pagamentos PJ",jump:"Salto de pagamentos PJ"};
+function monitorKeys(key){if(!keyOK(key))throw Error("Competência inválida");const a=[key];for(let i=0;i<3;i++)a.push(previousKey(a[a.length-1]));return a}
+const monitorMedian=a=>[...a].sort((x,y)=>x-y)[1];
+const monitorObs=(key,name,ref,when,detail,value)=>({key,name:safeTraceText(name),reference:safeTraceText(ref),date:safeTraceText(when),detail:safeTraceText(detail),value});
+function monitorDaily(rows,key){
+ const a=new Map();
+ for(const r of rows){const q=traceName(r.name),ref=traceReference(r.emp,key.slice(0,4)),net=r.gross-r.cancelled;
+  if(!q||/^FOLHA (?:DE )?DIARIAS$/.test(q)||!ref||!r.date.startsWith(key+"-")||!(net>0)||!Number.isSafeInteger(net))continue;
+  const g=a.get(q)||{name:safeTraceText(r.name),refs:new Set(),rows:[]};g.refs.add(ref);g.rows.push(monitorObs(key,r.name,ref,r.date,"Bruto menos anulações",net));a.set(q,g)
+ }return a
+}
+function monitorCorporate(rows,key,companyId){
+ const groups=new Map();let total=0,negative=0;
+ for(const r of rows){
+  if(r.evento!=="Valor Pago"||!norm(r.orgao).includes("PREFEITURA")||+r.ano!==+key.slice(0,4)||+r.mesNum!==+key.slice(5))continue;
+  const id=companyId(r.fornecedorId),v=Math.round(r.valor*100);if(!id||!Number.isSafeInteger(v)||v===0)continue;
+  const g=groups.get(id)||{id,name:safeTraceText(r.fornecedor||id),positive:0,negative:0,rows:[]};
+  if(v>0){g.positive+=v;total+=v}else{g.negative+=v;negative+=v}
+  g.rows.push(monitorObs(key,r.fornecedor,traceReference(r.empenho,key.slice(0,4))||"",traceDate(r.data,key),"Valor Pago · "+safeTraceText(r.orgao),v));groups.set(id,g)
+ }return{groups,total,negative}
+}
+function monitorEvaluate(city,key,src,thresholds,companyId){
+ const keys=monitorKeys(key),prev=keys[1],before=keys.slice(1),signals=[],evaluation=[];
+ const status=(rule,available,reason="",count=0)=>evaluation.push({city,rule,available,reason,count});
+ const has=(type,ks)=>ks.every(k=>src[type]?.has(k));
+ const append=(rule,name,id,current,base,delta,ratio,denominator,obs,periods,note)=>signals.push({city,key,rule,name:safeTraceText(name),id,current,base,delta,ratio,denominator,observations:obs,periods,note});
+ if(has("folha",keys.slice(0,2))){
+  const x=variations(src.folha.get(prev),src.folha.get(key),thresholds.payMin,thresholds.payPct).out.filter(r=>r.delta>0&&traceName(r.name));
+  for(const r of x)append("payroll",r.after[0],"",r.after[1],[r.before[1]],r.delta,r.pct,null,[monitorObs(prev,r.before[0],"",prev,r.before[4]||"Cargo não informado",r.before[1]),monitorObs(key,r.after[0],"",key,r.after[4]||"Cargo não informado",r.after[1])],keys.slice(0,2),"Nome único em cada competência, com proventos positivos. Pode haver pagamentos legítimos ou homônimos.");
+  status("payroll",true,"",x.length)
+ }else status("payroll",false,"Exige competência atual e imediatamente anterior verificadas.");
+ if(has("diarias",keys)){
+  const a=keys.map(k=>monitorDaily(src.diarias.get(k),k));let n=0;
+  for(const [q,g] of a[0]){const counts=a.slice(1).map(z=>z.get(q)?.refs.size||0),base=monitorMedian(counts),cur=g.refs.size;
+   if(cur<thresholds.dailyMin||cur<=base||cur<2*base)continue;
+   const obs=a.flatMap(z=>z.get(q)?.rows||[]);append("daily",g.name,"",cur,counts,cur-base,base?100*(cur-base)/base:null,null,obs,keys,"Conta empenhos distintos com pelo menos um registro de diária de líquido aritmético positivo; não conta viagens nem comprova identidade.");n++
+  }status("daily",true,"",n)
+ }else status("daily",false,"Exige competência atual mais três meses anteriores de diárias verificados.");
+ if(has("tcesp",[key])){
+  const a=monitorCorporate(src.tcesp.get(key),key,companyId);let n=0;
+  if(a.total>0){
+   for(const [id,g] of a.groups){const pct=100*g.positive/a.total;if(g.positive<thresholds.corpMin||pct<thresholds.sharePct)continue;
+    append("share",g.name,id,g.positive,[],null,pct,a.total,g.rows,[key],"Participação apenas nos pagamentos positivos da Prefeitura a CNPJs válidos. Não é participação na despesa total, nem mede irregularidade.");n++
+   }status("share",true,"",n)
+  }else status("share",false,"Sem denominador positivo de pagamentos a CNPJs válidos.");
+  if(has("tcesp",keys)){
+   const b=before.map(k=>monitorCorporate(src.tcesp.get(k),k,companyId));let n=0;
+   for(const [id,g] of a.groups){const values=b.map(z=>z.groups.get(id)?.positive||0),base=monitorMedian(values),delta=g.positive-base;
+    if(!(base>0)||g.positive<2*base||delta<thresholds.corpMin)continue;
+    append("jump",g.name,id,g.positive,values,delta,100*delta/base,null,[...g.rows,...b.flatMap(z=>z.groups.get(id)?.rows||[])],keys,"Compara valor bruto positivo ao mesmo CNPJ com mediana dos três meses anteriores; estornos são exibidos à parte e não integram o numerador.");n++
+   }status("jump",true,"",n)
+  }else status("jump",false,"Exige competência atual mais três meses anteriores do TCESP verificados.")
+ }else{status("share",false,"Competência atual do TCESP não verificada.");status("jump",false,"Competência atual do TCESP não verificada.")}
+ return{signals:signals.sort((a,b)=>a.rule.localeCompare(b.rule)||b.current-a.current||a.name.localeCompare(b.name,"pt-BR")),evaluation}
+}
+
 function payDistribution(rows){
  const values=rows.filter(r=>r[1]>0).map(r=>r[1]).sort((a,b)=>a-b),n=values.length;
  const percentile=p=>n?values[Math.max(0,Math.ceil(n*p)-1)]:null;
@@ -119,7 +176,7 @@ function yearComparison(manifest,y){
  const a=manifest?.months||{},keys=Object.keys(a).filter(k=>k.startsWith(y+"-")&&a[(+y-1)+k.slice(4)]).sort();
  return keys.map(k=>({key:k,previous:(+y-1)+k.slice(4),a:a[(+y-1)+k.slice(4)],b:a[k]}))
 }
-const api={configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison,regionalSearch,regionalCross,traceName,traceReference,tracePerson,traceProject,traceJoin,validateTraceManifest};
+const api={configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison,regionalSearch,regionalCross,traceName,traceReference,tracePerson,traceProject,traceJoin,validateTraceManifest,monitorKeys,monitorMedian,monitorDaily,monitorCorporate,monitorEvaluate,monitorRules};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 root.MunicipalFolha=api;
 api.mount=function(){
@@ -134,6 +191,7 @@ api.mount=function(){
  const manifests=new Map(),mErrors=new Map(),pending=new Map(),packs=new Map(),packErrors=new Map();let key="",search="",role="",unit="",min="",max="",field="gross",sort="gross",page=0,exact="",profileToken=0,current=null;
  const get=async url=>{const r=await fetch(url,{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);return r};
  const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");
+async function checkedBytes(path){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);try{const r=await fetch(path,{cache:"no-store",credentials:"same-origin",signal:controller.signal});if(!r.ok)throw Error("HTTP "+r.status);const raw=await r.arrayBuffer();return {raw,data:JSON.parse(new TextDecoder().decode(raw))}}finally{clearTimeout(timer)}}
  function loadManifest(cc){if(manifests.has(cc)||pending.has(cc)||mErrors.has(cc))return;const p=get("updates/folha/"+cc+"/manifest.json").then(r=>r.json()).then(d=>manifests.set(cc,validateManifest(d,cc))).catch(e=>mErrors.set(cc,e.message)).finally(()=>{pending.delete(cc);if(tab==="folha")paint()});pending.set(cc,p)}
  async function pack(cc,k){const id=cc+"|"+k;if(packs.has(id))return packs.get(id);if(pending.has(id))return pending.get(id);const meta=manifests.get(cc)?.months[k];if(!meta)throw Error("Competência não disponível");
   const task=(async()=>{const r=await get("updates/folha/"+cc+"/"+meta.file),raw=await r.arrayBuffer();if(await digest(raw)!==meta.sha256)throw Error("SHA-256 divergente");const p=validatePack(JSON.parse(new TextDecoder().decode(raw)),cc,k,meta);packs.set(id,p);return p})().finally(()=>pending.delete(id));pending.set(id,task);return task
@@ -265,7 +323,108 @@ api.mount=function(){
   // Optional, conservative cross-check against the existing municipal per-diem snapshot.
   try{const r=await get("updates/diarias/"+city+".json"),d=root.MunicipalDiarias.validate(await r.json(),city);if(token!==profileToken||!p.isConnected)return;const candidates=Object.entries(d.years).map(([y,z])=>{const rows=z.rows.filter(x=>root.MunicipalDiarias.kind(x)==="Nome informado"&&norm(x.name)===norm(name));return{year:y,count:rows.length,net:root.MunicipalDiarias.totals(rows).net}}).filter(x=>x.count);add(p,"h4","Diárias municipais — coincidência por nome");if(candidates.length)table(p,["Exercício","Registros","Líquido aritmético (diárias)"],candidates.map(x=>[x.year,x.count,cash(x.net)]));else add(p,"p","Nenhuma coincidência nominal na base de diárias disponível.");add(p,"p",notes[4],{class:"value-hint"});link(p,"Abrir módulo de diárias","?municipio="+city+"#diarias")}catch{if(token===profileToken&&p.isConnected)add(p,"p","Cruzamento com diárias não disponível.")}
  }
-  let traceElement=null,traceJump=null;
+  let monitorElement=null;
+ const monitorNotes=[
+  "Sinais de conferência documental, não classificações de risco, culpa, fraude ou ilegalidade. Não se somam sinais de critérios diferentes nem pagamentos de fontes distintas.",
+  "Folha: proventos positivos, nome completo normalizado único em cada um de dois meses consecutivos, aumento nominal acima dos limites escolhidos. Exclui nomes ambíguos, entradas sem par e valores ausentes ou não positivos.",
+  "Diárias: empenhos distintos por nome normalizado com pelo menos um registro de bruto menos anulações positivo. Mês atual versus mediana dos três anteriores verificados. Não equivale a quantidade de viagens ou pagamento efetivo.",
+  "TCESP: eventos Valor Pago da Prefeitura com CNPJ válido. Apenas positivos compõem numerador e denominador; estornos negativos são mantidos nas evidências, à parte. Concentração sobre esse universo, não sobre o gasto total. Salto frente à mediana positiva dos três meses anteriores; ausência em mês verificado representa zero pagamentos positivos no recorte, mas mediana zero não gera percentual.",
+  "Exige competências verificadas em cada comparação. Arquivos indisponíveis, inválidos ou não integrados nunca são tratados como zero. Consulta de dados publicados, não cache de importações locais. Não há alerta automático enviado ao usuário.",
+  "A fonte deve ser conferida junto com folha detalhada, atos de concessão, processos de contratação, notas fiscais, empenhos e comprovantes. Não são inferidos vínculo, parentesco, sobrepreço ou fracionamento."
+ ];
+ function monitorBox(){
+  const auditHost=document.getElementById("auditSec");if(!auditHost)return;
+  if(monitorElement){auditHost.prepend(monitorElement);return}
+  const d=monitorElement=card(auditHost,"Monitor de padrões — análise mensal com evidências","data-monitor",true);auditHost.prepend(d);
+  add(d,"p","Compare períodos completos das fontes municipais e do TCESP. Cada resultado mostra qual critério foi satisfeito, a base de comparação e as referências oficiais.");
+  add(d,"p",monitorNotes[0],{class:"value-hint"});
+  const f=add(d,"div",undefined,{class:"daily-filters"}),sel=(label,opts)=>{const l=add(f,"label",label),e=add(l,"select",undefined,{"aria-label":label});opts.forEach(([v,t])=>e.add(new Option(t,v)));return e};
+  const scope=sel("Municípios do monitor",[[city,traceCity(city)+" (atual)"],["region","Região: Mendonça, José Bonifácio e Sales"],["all","Todos os municípios (mais demorado)"],...Object.values(traceCatalog).filter(x=>x.id!==city).map(x=>[x.id,x.nome])]);
+  const nowSP=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"numeric"}).formatToParts(new Date()),yn=+nowSP.find(x=>x.type==="year").value,mn=+nowSP.find(x=>x.type==="month").value,last=previousKey(yn+"-"+String(mn).padStart(2,"0"));
+  const target=sel("Competência do monitor",(()=>{const a=[];for(let k=last;k>="2024-01";k=previousKey(k))a.push([k,fmtMonth(k)]);return a})());
+  const num=(label,value,min,max,step)=>{const l=add(f,"label",label),e=add(l,"input",undefined,{type:"number","aria-label":label,min:String(min),max:String(max),step:String(step)});e.value=String(value);return e};
+  const payMin=num("Aumento mínimo da folha (R$)",500,1,1000000,1),payPct=num("Aumento mínimo da folha (%)",30,1,10000,1),dailyMin=num("Mínimo de empenhos de diária",3,2,100,1),corpMin=num("Valor mínimo de pagamento ou aumento PJ (R$)",10000,1,100000000,1),sharePct=num("Participação mínima PJ (%)",30,1,100,1);
+  add(d,"p","Além dos limites escolhidos, diárias e salto de pagamentos PJ devem atingir pelo menos o dobro da mediana dos três meses anteriores. A competência mais recente pode ainda não estar publicada.",{class:"value-hint"});
+  const actions=add(d,"div",undefined,{class:"daily-actions"}),out=add(d,"section");let token=0;
+  const invalidate=()=>{token++;out.replaceChildren();add(out,"p","Filtros alterados. Execute o monitor para atualizar.",{role:"status"})};
+  for(const e of [scope,target,payMin,payPct,dailyMin,corpMin,sharePct])e.addEventListener("input",invalidate);
+  const officialTC=(cc,k)=>"https://transparencia.tce.sp.gov.br/api/json/despesas/"+encodeURIComponent(traceCatalog[cc].apiSlug)+"/"+k.slice(0,4)+"/"+Number(k.slice(5));
+  const sourceType=rule=>rule==="payroll"?"folha":rule==="daily"?"diarias":"tcesp";
+  async function run(){
+   const t=++token,k=target.value,cs=scope.value==="all"?Object.keys(traceCatalog):scope.value==="region"?Object.keys(configs):[scope.value],criteria={payMin:Math.round(Number(payMin.value)*100),payPct:Number(payPct.value),dailyMin:Number(dailyMin.value),corpMin:Math.round(Number(corpMin.value)*100),sharePct:Number(sharePct.value)};
+   out.replaceChildren();const status=add(out,"p","",{role:"status"});
+   if(!keyOK(k)||![payMin,payPct,dailyMin,corpMin,sharePct].every(e=>e.value!==""&&e.checkValidity())){status.textContent="Informe os limites válidos e uma competência encerrada.";return}
+   const ks=monitorKeys(k),coverage=[],meta=[],signals=[],evaluation=[];
+   const mark=(cc,type,key,state,reason="")=>coverage.push({city:cc,kind:type,key,status:state,reason});
+   async function scan(cc){
+    const src={folha:new Map(),diarias:new Map(),tcesp:new Map()},seen=(type,key,rows,z)=>{src[type].set(key,rows);meta.push({city:cc,kind:type,key,...z});mark(cc,type,key,"Verificada")};
+    await Promise.all([
+     (async()=>{const wanted=ks.slice(0,2);
+      if(!configs[cc]){for(const x of wanted)mark(cc,"folha",x,"Não integrada");return}
+      let a;try{a=validateManifest((await checkedBytes("updates/folha/"+cc+"/manifest.json")).data,cc)}catch{for(const x of wanted)mark(cc,"folha",x,"Catálogo indisponível");return}
+      for(const x of wanted){if(t!==token)return;const z=a.months[x];if(!z){mark(cc,"folha",x,"Sem competência");continue}try{const b=await checkedBytes("updates/folha/"+cc+"/"+z.file);if(await digest(b.raw)!==z.sha256)throw Error("Hash divergente");const v=validatePack(b.data,cc,x,z);seen("folha",x,v.rows,z)}catch{mark(cc,"folha",x,"Falha de verificação")}}
+     })(),
+     (async()=>{const D=root.MunicipalDiarias;
+      if(!D?.configs[cc]){for(const x of ks)mark(cc,"diarias",x,"Não integrada");return}
+      try{const b=await checkedBytes("updates/diarias/"+cc+".json"),d=D.validate(b.data,cc),hash=await digest(b.raw);
+       for(const x of ks){const a=d.years[x.slice(0,4)];if(!a||Number(x.slice(5))>D.closedMonths(a,+x.slice(0,4))){mark(cc,"diarias",x,"Sem competência");continue}
+        seen("diarias",x,a.rows.filter(r=>D.kind(r)==="Nome informado"&&r.date.startsWith(x+"-")),{source:a.source,checkedAt:a.checkedAt,sourceSha256:a.sourceSha256,sha256:hash})}
+      }catch{for(const x of ks)if(!src.diarias.has(x))mark(cc,"diarias",x,"Falha de verificação")}
+     })(),
+     (async()=>{let a;try{a=validateTraceManifest((await checkedBytes("updates/"+cc+"/manifest.json")).data,cc)}catch{for(const x of ks)mark(cc,"tcesp",x,"Catálogo indisponível");return}
+      for(const x of ks){if(t!==token)return;const z=a.months[x];if(!z){mark(cc,"tcesp",x,"Sem competência");continue}
+       try{const b=await checkedBytes("updates/"+cc+"/"+z.file+"?sha="+z.sha256);if(await digest(b.raw)!==z.sha256)throw Error("Hash divergente");
+        const v=TCESPData.validate(b.data,+x.slice(0,4),+x.slice(5),z);seen("tcesp",x,v.despesas,{source:officialTC(cc,x),checkedAt:z.checkedAt||z.publishedAt,sha256:z.sha256,sourceSha256:null})
+       }catch{mark(cc,"tcesp",x,"Falha de verificação")}
+      }
+     })()
+    ]);
+    if(t!==token)return;
+    const r=monitorEvaluate(cc,k,src,criteria,TCESPData.companyId);signals.push(...r.signals);evaluation.push(...r.evaluation)
+   }
+   status.textContent="Verificando "+cs.length+" município(s), competência "+fmtMonth(k)+"…";
+   for(let i=0;i<cs.length;i+=2){await Promise.all(cs.slice(i,i+2).map(scan));if(t!==token)return;status.textContent="Municípios processados: "+Math.min(i+2,cs.length)+"/"+cs.length+"…"}
+   const ok=coverage.filter(x=>x.status==="Verificada").length,ev=evaluation.filter(x=>x.available).length;
+   signals.sort((a,b)=>a.rule.localeCompare(b.rule)||a.city.localeCompare(b.city)||b.current-a.current||a.name.localeCompare(b.name,"pt-BR"));
+   status.textContent=ok+"/"+(cs.length*10)+" competências/fonte verificadas · "+ev+"/"+(cs.length*4)+" critérios avaliados · "+signals.length+" sinais documentais."+(ev<cs.length*4?" Cobertura parcial: critérios não avaliados não indicam ausência de sinais.":"");
+   const covHeads=["Município","Fonte","Competência","Situação"],covRows=coverage.sort((a,b)=>a.city.localeCompare(b.city)||a.kind.localeCompare(b.kind)||b.key.localeCompare(a.key)).map(x=>[traceCity(x.city),traceTypes[x.kind],fmtMonth(x.key),x.status]);
+   const evalHeads=["Município","Critério","Situação","Sinais","Motivo se não avaliado"],evalRows=evaluation.sort((a,b)=>a.city.localeCompare(b.city)||a.rule.localeCompare(b.rule)).map(x=>[traceCity(x.city),monitorRules[x.rule],x.available?"Avaliado":"Não avaliado",x.available?x.count:"—",x.reason||"—"]);
+   table(out,evalHeads,evalRows,"data-monitor-evaluation");
+   const cv=card(out,"Cobertura e fontes por competência","data-monitor-coverage-detail",false),tb=table(cv,[...covHeads,"Fonte"],covRows.map(x=>[...x,""]),"data-monitor-coverage");
+   const lookup=new Map(meta.map(x=>[[x.city,x.kind,x.key].join("|"),x]));[...tb.rows].forEach((tr,i)=>{const x=coverage[i],z=lookup.get([x.city,x.kind,x.key].join("|"));if(z)link(tr.cells[covHeads.length],"Abrir fonte",z.source)});
+   const value=(s,v)=>v===null||v===undefined?"—":s.rule==="daily"?fmt(v)+" empenho(s)":cash(v),pct=v=>v===null?"—":v.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";
+   const baseline=s=>s.rule==="share"?"Denominador: "+cash(s.denominator):s.base.map((v,i)=>fmtMonth(s.periods[i+1])+": "+value(s,v)).join(" · ");
+   const measure=s=>s.rule==="share"?"Participação: "+pct(s.ratio):s.rule==="daily"?"Mediana: "+fmt(monitorMedian(s.base))+" · aumento: "+fmt(s.delta):"Aumento: "+cash(s.delta)+" ("+pct(s.ratio)+")";
+   const heads=["Município","Critério","Nome informado / CNPJ","Mês analisado","Valor / frequência","Base de comparação","Medida"];
+   const cells=s=>[traceCity(s.city),monitorRules[s.rule],s.name+(s.id?" · "+s.id:""),fmtMonth(s.key),value(s,s.current),baseline(s),measure(s)];
+   const params={Municípios:cs.map(traceCity).join(", "),Competência:fmtMonth(k),"Aumento folha mínimo":cash(criteria.payMin)+" / "+criteria.payPct+"%","Empenhos distintos mínimos":criteria.dailyMin,"Valor PJ mínimo":cash(criteria.corpMin),"Participação PJ mínima":criteria.sharePct+"%"};
+   const exp=add(out,"div",undefined,{class:"daily-actions"});
+   button(exp,"CSV integral do monitor",()=>downloadRows([...heads,"Critério aplicado","Fontes verificadas"],signals.map(s=>[...cells(s),s.note,s.periods.map(x=>lookup.get([s.city,sourceType(s.rule),x].join("|"))?.source||"").join(" | ")]))).disabled=!signals.length;
+   button(exp,"PDF / JSON do monitor",()=>report("Monitor de padrões de gastos",params,[{label:"Critérios avaliados",value:ev+"/"+(cs.length*4)},{label:"Sinais documentais",value:fmt(signals.length)}],[reportTable("Critérios e cobertura",evalHeads,evalRows),reportTable("Competências por fonte",covHeads,covRows),reportTable("Sinais documentais (até 120)",heads,signals.slice(0,120).map(cells))],meta,signals.length<=120?signals.map(({observations,...s})=>s):undefined,[...monitorNotes,"O resumo contém os critérios e as medidas; as linhas de evidência estão no detalhamento de cada sinal.",...(signals.length>120?["PDF limitado a 120 sinais; CSV integral disponível."]:[])]));
+   if(!signals.length){add(out,"p",ev?"Nenhum sinal satisfez os limites escolhidos nos critérios avaliáveis.":"Nenhum critério pôde ser avaliado.");return}
+   const filter=add(out,"div",undefined,{class:"daily-filters"}),fl=add(filter,"label","Critério exibido"),fs=add(fl,"select",undefined,{"aria-label":"Critério exibido"});fs.add(new Option("Todos","all"));for(const [id,n] of Object.entries(monitorRules))fs.add(new Option(n,id));
+   const list=add(out,"div"),pg=add(out,"div",undefined,{class:"daily-actions"}),evidence=add(out,"section",undefined,{"data-monitor-evidence":""});let p=0;
+   const prevBtn=button(pg,"Anterior (monitor)",()=>{p--;draw()}),counter=add(pg,"span"),nextBtn=button(pg,"Próxima (monitor)",()=>{p++;draw()});
+   function detail(s){
+    evidence.replaceChildren();add(evidence,"h3",monitorRules[s.rule]+" — "+s.name);add(evidence,"p",s.note+" "+monitorNotes[0]);add(evidence,"p",value(s,s.current)+" · "+baseline(s)+" · "+measure(s));
+    const es=s.observations,eh=["Competência","Nome informado","Empenho","Data informada","Descrição","Valor informado"],ec=x=>[fmtMonth(x.key),x.name,x.reference||"—",x.date,x.detail,cash(x.value)],z=s.periods.map(x=>lookup.get([s.city,sourceType(s.rule),x].join("|"))).filter(Boolean);
+    const st=table(evidence,[...eh,"Fonte"],es.slice(0,100).map(x=>[...ec(x),""]),"data-monitor-evidence-table");[...st.rows].forEach((tr,i)=>link(tr.cells[eh.length],"Abrir fonte",lookup.get([s.city,sourceType(s.rule),es[i].key].join("|")).source));
+    if(es.length>100)add(evidence,"p","Exibidas 100 de "+fmt(es.length)+" linhas; CSV integral disponível.",{class:"value-hint"});
+    const acts=add(evidence,"div",undefined,{class:"daily-actions"});
+    button(acts,"CSV das evidências",()=>downloadRows([...eh,"Fonte","Extração UTC","SHA-256 arquivo","SHA-256 origem"],es.map(x=>{const a=lookup.get([s.city,sourceType(s.rule),x.key].join("|"));return [...ec(x),a.source,a.checkedAt,a.sha256,a.sourceSha256||""]})));
+    button(acts,"PDF / JSON das evidências",()=>report("Evidência — "+monitorRules[s.rule],{...params,Município:traceCity(s.city),Nome:s.name,CNPJ:s.id||"Não utilizado","Medida":measure(s)},[],[reportTable("Sinal e medida",heads,[cells(s)]),reportTable("Registros de origem (até 100)",eh,es.slice(0,100).map(ec))],z,es.length<=100?es:undefined,[...monitorNotes,s.note,...(es.length>100?["PDF limitado a 100 linhas; CSV integral disponível."]:[])]));
+    if(s.rule==="payroll"||s.rule==="daily")button(acts,"Abrir rastreio nominal",()=>api.openTrace(s.name));
+    else link(acts,"Consultar cruzamento de fornecedores","?municipio="+s.city+"#cruzar");
+    evidence.scrollIntoView({block:"nearest"})
+   }
+   function draw(){list.replaceChildren();evidence.replaceChildren();const a=signals.filter(s=>fs.value==="all"||s.rule===fs.value),shown=a.slice(p*20,(p+1)*20),t=table(list,[...heads,"Evidência"],shown.map(s=>[...cells(s),""]),"data-monitor-results");[...t.rows].forEach((tr,i)=>button(tr.cells[heads.length],"Ver evidências",()=>detail(shown[i])));counter.textContent=a.length?(p*20+1)+"–"+Math.min(a.length,(p+1)*20)+" de "+fmt(a.length):"Nenhum sinal";prevBtn.disabled=p===0;nextBtn.disabled=(p+1)*20>=a.length}
+   fs.onchange=()=>{p=0;draw()};draw()
+  }
+  button(actions,"Executar monitor de padrões",run);
+  const method=card(d,"Metodologia e limites dos sinais","data-monitor-method",false);for(const p of monitorNotes.slice(1))add(method,"p",p);
+ }
+
+ let traceElement=null,traceJump=null;
  const traceCatalog=Object.fromEntries((root.TCESP_CITIES||[]).map(x=>[x.id,x]));
  const traceCity=cc=>traceCatalog[cc]?.nome||configs[cc]?.name||cc;
  const traceNotes=[
@@ -294,7 +453,7 @@ api.mount=function(){
   function invalidate(){token++;out.replaceChildren();add(out,"p","Filtros alterados. Execute o rastreio para atualizar.",{role:"status"})}
   for(const e of [name,scope,year,month])e.addEventListener("input",invalidate);
   const officialTC=(cc,k)=>"https://transparencia.tce.sp.gov.br/api/json/despesas/"+encodeURIComponent(traceCatalog[cc].apiSlug)+"/"+k.slice(0,4)+"/"+Number(k.slice(5));
-  async function checkedBytes(path){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);try{const r=await fetch(path,{cache:"no-store",credentials:"same-origin",signal:controller.signal});if(!r.ok)throw Error("HTTP "+r.status);const raw=await r.arrayBuffer();return {raw,data:JSON.parse(new TextDecoder().decode(raw))}}finally{clearTimeout(timer)}}
+
   async function run(){
    const t=++token,q=traceName(name.value),y=year.value,m=month.value,cs=scope.value==="regional"?Object.keys(configs):scope.value==="allcities"?Object.keys(traceCatalog):[scope.value];
    out.replaceChildren();const status=add(out,"p","",{role:"status"});
@@ -435,7 +594,7 @@ api.mount=function(){
  function paint(){
   if(tab!=="folha")return;profileToken++;current=null;host.replaceChildren();const p=add(host,"section",undefined,{class:"card audit-section daily-audit","data-folha-official":""});add(p,"h2","Folha de pagamento municipal");
   Object.keys(configs).forEach(loadManifest);
-  traceBox(p);regionalBox(p);
+  button(p,"Abrir monitor de padrões",()=>{selectTab("auditoria");monitorElement?.scrollIntoView({block:"start"})});traceBox(p);regionalBox(p);
   if(!c){add(p,"p","Integração local ainda não configurada para "+CITY.nome+". A pesquisa regional acima continua disponível; não representa a folha deste município.");return}
   add(p,"p","Prefeitura · folha mensal normal · filtros próprios, independentes do TCESP. Não representa folha de todos os poderes.");const src=add(p,"p");link(src,"Documentação oficial dos dados abertos",doc(city));
   const a=manifests.get(city),b=manifests.get(peer);if(!a){add(p,"p",mErrors.has(city)?"Base municipal indisponível: "+mErrors.get(city):"Carregando catálogo de competências…",{role:"status"});if(mErrors.has(city))button(p,"Tentar novamente",()=>{mErrors.delete(city);paint()});return}
@@ -471,10 +630,10 @@ api.mount=function(){
   draw()
  }
  api.openTrace=name=>{if(!traceName(name))return;selectTab("folha");traceJump?.(name)};
- const old=render;render=function(){old.apply(this,arguments);if(tab==="folha")paint()};
+ const old=render;render=function(){old.apply(this,arguments);if(tab==="folha")paint();else if(tab==="auditoria")monitorBox()};
  const beforeCSV=document.getElementById("csvBtn").onclick,beforeReport=document.getElementById("reportBtn").onclick;
  document.getElementById("csvBtn").onclick=function(e){if(tab==="folha")return exportCurrent();return beforeCSV?.call(this,e)};
  document.getElementById("reportBtn").onclick=function(e){if(tab==="folha")return reportCurrent();return beforeReport?.call(this,e)};
- if(tab==="folha"&&db)render();
+ if((tab==="folha"||tab==="auditoria")&&db)render();
 };
 })(typeof window!=="undefined"?window:globalThis);

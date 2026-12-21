@@ -459,6 +459,50 @@ def run(browser,mobile=False):
  page.locator("[data-folha-compare-table]").wait_for()
  assert page.locator("[data-folha-compare-table] tbody tr").count()==1
  assert "Sales" in page.locator("[data-folha-compare-table]").inner_text()
+ # Monitor uses separate synthetic month snapshots; all four criteria must be evaluated.
+ monitor_path=re.compile(r"/updates/mendonca/(manifest\.json|2026-(?:08|09|10|11)\.json)(?:\?.*)?$")
+ daily_path=re.compile(r"/updates/diarias/mendonca\.json$")
+ def monitor_route(rr):
+  data={};months={}
+  for m in range(8,12):
+   k=f"2026-{m:02d}";z=records(2026,m)
+   a={**z["despesas"][0],"empenho":"1","fornecedor":"EMPRESA A TESTE","valor":20000 if m==11 else 1000}
+   z["despesas"]=[a,{**a,"empenho":"2","fornecedorId":"CNPJ - PESSOA JURÍDICA - 10558895001100","fornecedor":"EMPRESA B TESTE","valor":5000},{**a,"valor":-100}]
+   raw=json.dumps(z,ensure_ascii=False,separators=(",",":")).encode();data[k]=raw
+   def stat(a):return {"count":len(a),"totalCents":sum(round(x["valor"]*100) for x in a)}
+   months[k]={"file":k+".json","sha256":hashlib.sha256(raw).hexdigest(),"checkedAt":"2026-12-21T00:00:00Z",**{q:stat(v) for q,v in z.items()}}
+  if "manifest.json" in rr.request.url:rr.fulfill(json={"schema":1,"municipio":"mendonca","months":months})
+  else:rr.fulfill(status=200,content_type="application/json",body=data[re.search(r"2026-\d{2}",rr.request.url).group(0)])
+ def monitor_daily(rr):
+  source="https://transparencia.mendonca.sp.gov.br/transparencia/VersaoJson/Despesas/?ConectarExercicio=2026&Listagem=Diarias&DiaInicioPeriodo=01&MesInicialPeriodo=01&DiaFinalPeriodo=31&MesFinalPeriodo=12&Ano=2026&Empresa=1&MostraDadosConsolidado=False"
+  rows=[]
+  for m in range(8,12):
+   for i in range(1,4 if m==11 else 2):
+    rows.append({"emp":str(i),"liq":"1","order":"4","date":f"2026-{m:02d}-01","gross":1300,"cancelled":300,"name":"PESSOA TESTE","role":"CARGO TESTE","org":"0201 - GABINETE","unit":"UNIDADE TESTE","element":"DIÁRIAS - CIVIL","category":"3.3.90.14.14","quantity":"","history":True,"topics":[],"places":[]})
+  rr.fulfill(json={"schema":1,"city":"mendonca","entity":"1","years":{"2026":{"source":source,"sourceSha256":"a"*64,"checkedAt":"2026-12-20T00:00:00Z","count":len(rows),"gross":sum(x["gross"] for x in rows),"cancelled":sum(x["cancelled"] for x in rows),"rows":rows}},"failures":{}})
+ page.route(monitor_path,monitor_route);page.route(daily_path,monitor_daily)
+ choose(page,"auditoria",mobile)
+ page.get_by_label("Competência do monitor").select_option("2026-11")
+ page.get_by_role("button",name="Executar monitor de padrões",exact=True).click()
+ page.locator("[data-monitor-results]").wait_for(timeout=30000)
+ assert page.locator("[data-monitor-results] tbody tr").count()==4
+ assert page.locator("[data-monitor-evaluation] tbody tr").filter(has_text="Avaliado").count()==4
+ assert page.locator("[data-monitor-coverage] tbody tr").count()==10
+ page.get_by_label("Critério exibido").select_option("jump")
+ page.locator("[data-monitor-results] button").click()
+ assert page.locator("[data-monitor-evidence-table] tbody tr").count()==8
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV das evidências",exact=True).click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==9
+ with page.expect_popup() as wp:page.get_by_role("button",name="PDF / JSON das evidências",exact=True).click()
+ mp=wp.value;mp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with mp.expect_download() as dw:mp.get_by_role("button",name="Baixar anexo JSON").click()
+ assert len(json.loads(Path(dw.value.path()).read_text())["evidence"]["rows"])==8
+ with mp.expect_download() as dw:mp.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ mp.close()
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV integral do monitor",exact=True).click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==5
+ page.unroute(monitor_path,monitor_route);page.unroute(daily_path,monitor_daily)
  for t in ["receitas","gastos","diarias","folha","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
