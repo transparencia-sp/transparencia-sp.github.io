@@ -57,3 +57,30 @@ test("manifesto de despesas para rastreio exige município, competência, hash, 
  const k="2026-01",m={schema:1,municipio:"mendonca",months:{[k]:{file:k+".json",sha256:"a".repeat(64),checkedAt:"2026-12-21",despesas:{count:2,totalCents:123},receitas:{count:1,totalCents:100}}}};
  assert.equal(F.validateTraceManifest(m,"mendonca"),m);assert.throws(()=>F.validateTraceManifest(m,"sales"));assert.throws(()=>F.validateTraceManifest({...m,months:{[k]:{...m.months[k],file:"../secret"}}},"mendonca"))
 });
+
+const Core=require("../data-core.js");
+const mc={payMin:50000,payPct:30,dailyMin:3,corpMin:1000000,sharePct:30};
+const mk="2026-11",mks=F.monitorKeys(mk);
+test("monitor: calendário consecutivo atravessa exercício sem inventar meses",()=>assert.deepEqual(F.monitorKeys("2026-01"),["2026-01","2025-12","2025-11","2025-10"]));
+test("monitor: aumento de folha apenas com par nominal único, proventos e direção positiva",()=>{
+ const src={folha:new Map([[mks[1],[row("Á NOME",100000),row("OUTRO NOME",300000),row("DUPLO NOME",100),row("DUPLO NOME",200)]],[mk,[row("A NOME",200000),row("OUTRO NOME",100000),row("DUPLO NOME",300000),row("ENTRANTE NOME",400000)]]]),diarias:new Map(),tcesp:new Map()};
+ const r=F.monitorEvaluate(city,mk,src,mc,Core.companyId);assert.equal(r.signals.length,1);assert.equal(r.signals[0].rule,"payroll");assert.equal(r.signals[0].delta,100000);assert.equal(r.signals[0].observations.length,2);assert.equal(r.evaluation.filter(x=>x.available).length,1)
+});
+test("monitor: diárias contam referências distintas e mediana dos três meses verificados",()=>{
+ const d=(k,emp,name="A NOME",gross=100)=>({name,emp,date:k+"-01",gross,cancelled:0});
+ const src={folha:new Map(),diarias:new Map(mks.map((k,i)=>[k,i?[d(k,"1")]:[d(k,"1"),d(k,"1"),d(k,"2"),d(k,"3"),d(k,"4","FOLHA DE DIARIAS"),d(k,"5","A NOME",0)]])),tcesp:new Map()};
+ const r=F.monitorEvaluate(city,mk,src,mc,Core.companyId);assert.equal(r.signals.length,1);assert.deepEqual(r.signals[0].base,[1,1,1]);assert.equal(r.signals[0].current,3);assert.equal(r.signals[0].observations.length,7);
+ src.diarias.delete(mks[3]);assert.equal(F.monitorEvaluate(city,mk,src,mc,Core.companyId).signals.length,0)
+});
+const corp=(k,v,id="10558895000138",extra={})=>({ano:+k.slice(0,4),mesNum:+k.slice(5),orgao:"PREFEITURA MUNICIPAL",evento:"Valor Pago",empenho:"1",fornecedorId:"CNPJ - PESSOA JURÍDICA - "+id,fornecedor:"EMPRESA TESTE",valor:v,data:k+"-01",...extra});
+test("monitor: concentração e salto usam pagamentos positivos de CNPJ válido; estornos separados",()=>{
+ const src={folha:new Map(),diarias:new Map(),tcesp:new Map(mks.map((k,i)=>[k,[corp(k,i?1000:20000),corp(k,5000,"10558895001100"),corp(k,-1000),corp(k,100000,"", {fornecedorId:"CPF - PESSOA FÍSICA - 11122233344"}),corp(k,100000,"10558895000138",{orgao:"CÂMARA MUNICIPAL"}),corp(k,100000,"10558895000138",{evento:"Valor Liquidado"})]]))};
+ const r=F.monitorEvaluate(city,mk,src,mc,Core.companyId),share=r.signals.find(s=>s.rule==="share"),jump=r.signals.find(s=>s.rule==="jump");
+ assert.equal(r.signals.length,2);assert.equal(share.denominator,2500000);assert.equal(share.ratio,80);assert.equal(jump.delta,1900000);assert.deepEqual(jump.base,[100000,100000,100000]);assert(share.observations.some(x=>x.value===-100000));assert(!JSON.stringify(r).includes("11122233344"));
+ src.tcesp.delete(mks[3]);assert.deepEqual(F.monitorEvaluate(city,mk,src,mc,Core.companyId).signals.map(s=>s.rule),["share"])
+});
+test("monitor: mediana zero não vira percentual infinito; denominador vazio não avalia concentração",()=>{
+ const src={folha:new Map(),diarias:new Map(),tcesp:new Map(mks.map((k,i)=>[k,i?[]:[corp(k,20000)]]))};
+ assert.deepEqual(F.monitorEvaluate(city,mk,src,mc,Core.companyId).signals.map(s=>s.rule),["share"]);
+ src.tcesp.set(mk,[corp(mk,-20)]);const r=F.monitorEvaluate(city,mk,src,mc,Core.companyId);assert.equal(r.signals.length,0);assert.equal(r.evaluation.find(x=>x.rule==="share").available,false)
+});
