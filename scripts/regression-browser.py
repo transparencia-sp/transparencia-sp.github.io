@@ -394,6 +394,8 @@ def run(browser,mobile=False):
  with rp.expect_download() as dw:rp.get_by_role("button",name="Baixar anexo JSON").click()
  ev=json.loads(Path(dw.value.path()).read_text())["evidence"]
  assert len(ev["rows"])==3 and set(x["city"] for x in ev["rows"])=={"mendonca","jose-bonifacio","sales"}
+ with rp.expect_download() as dw:rp.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
  rp.close()
  page.get_by_label("Período da pesquisa regional").select_option("all")
  page.get_by_role("button",name="Cruzar nomes no mesmo mês",exact=True).click()
@@ -405,7 +407,7 @@ def run(browser,mobile=False):
  page.get_by_role("button",name="Pesquisar na região",exact=True).click()
  page.locator("[data-regional-table]").wait_for()
  assert page.locator("[data-regional-table] tbody tr").count()==4
- page.locator("[data-folha-regional] summary").click()
+ page.locator("[data-folha-regional] > summary").click()
  with page.expect_popup() as wp:page.locator("#reportBtn").click()
  fp=wp.value;fp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
  with fp.expect_download() as dw:fp.get_by_role("button",name="Baixar anexo JSON").click()
