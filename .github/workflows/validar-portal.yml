@@ -8,6 +8,8 @@ on:
       - 'folha.js'
       - 'ciclo.js'
       - 'ciclo-radar.js'
+      - 'obras.js'
+      - 'updates/obras/**'
       - 'scripts/archive-ciclo.cjs'
       - 'scripts/ciclo-radar.test.cjs'
       - 'updates/ciclo/**'
@@ -44,6 +46,8 @@ jobs:
           node --check folha.js
           node --check ciclo.js
           node --check ciclo-radar.js
+          node --check obras.js
+          node --test scripts/obras.test.cjs
           node --test scripts/ciclo-radar.test.cjs
           node scripts/archive-ciclo.cjs --verify
           node --test scripts/ciclo.test.cjs
