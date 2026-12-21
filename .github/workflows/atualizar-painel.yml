@@ -142,7 +142,7 @@ jobs:
       - name: Atualizar folha municipal (competências encerradas, escopo limitado)
         id: folha
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           if [ "${{ github.event_name }}" = push ]; then
             python3 scripts/update-folha.py

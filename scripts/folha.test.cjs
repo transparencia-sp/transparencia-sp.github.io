@@ -28,3 +28,15 @@ test("comparação interanual não imputa meses ausentes",()=>{
  const m={months:{"2026-01":meta,"2026-02":meta,"2025-02":meta,"2025-03":meta,"2024-01":meta}};
  assert.deepEqual(F.yearComparison(m,2026).map(x=>[x.previous,x.key]),[["2025-02","2026-02"]]);assert.deepEqual(F.yearComparison(m,2025),[])
 });
+
+test("busca regional filtra nome e faixa sem converter ausentes em zero",()=>{
+ const a=[{city:"mendonca",key:"2026-11",rows:[row("Á NOME",200000),row("A NOME",null),row("A NOME FILHO",300000)]},{city:"sales",key:"2026-10",rows:[row("A NOME",300000)]}];
+ assert.equal(F.regionalSearch(a,"a nome",null,null,true).length,3);
+ assert.equal(F.regionalSearch(a,"a nome",200000,300000,true).length,2);
+ assert.equal(F.regionalSearch(a,"a nome",0,0).length,0);
+ assert.equal(F.regionalSearch(a,"",300000,null).length,2)
+});
+test("cruzamento regional conta municípios distintos na mesma competência",()=>{
+ const a=[{city:"mendonca",key:"2026-11",rows:[row("Á NOME",200000),row("Á NOME",500000),row("SÓ",100)]},{city:"sales",key:"2026-11",rows:[row("A NOME",300000),row("SÓ",0)]},{city:"jose-bonifacio",key:"2026-10",rows:[row("A NOME",300000),row("SÓ",100)]}];
+ const g=F.regionalCross(a);assert.equal(g.length,1);assert.equal(g[0].cities.size,2);assert.equal(g[0].hits.length,3);assert.equal(g[0].key,"2026-11")
+});

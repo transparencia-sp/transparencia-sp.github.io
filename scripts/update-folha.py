@@ -7,7 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 OUT=Path(__file__).resolve().parents[1]/"updates"/"folha"
-SOURCES={"mendonca":("https://transparencia.mendonca.sp.gov.br/transparencia","1"),"jose-bonifacio":("https://transparencia.josebonifacio.sp.gov.br","2")}
+SOURCES={"mendonca":("https://transparencia.mendonca.sp.gov.br/transparencia","1"),"jose-bonifacio":("https://transparencia.josebonifacio.sp.gov.br","2"),"sales":("https://transparencia.sales.sp.gov.br/transparencia","1")}
 MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"]
 def now(): return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 def stamp(y,m):return f"{y:04}-{m:02}"
@@ -46,7 +46,7 @@ def parse(payload,city,y,m):
         name=label(x["NOME"])
         if not name:raise ValueError("nome ausente")
         # DIVISAO in Mendonça contains bank labels, never persist it.
-        rows.append([name,money(x["PROVENTOS"]),money(x["DESCONTOS"]),money(x["LIQUIDO"]),label(x.get("CARGO")),label(x.get("SUBDIVISAO")),hours(x.get("HORASEMANAL"))])
+        rows.append([name,money(x["PROVENTOS"]),money(x["DESCONTOS"]),money(x["LIQUIDO"]),label(x.get("CARGO")),label((x.get("UNIDADE") or x.get("SUBDIVISAO")) if city=="sales" else x.get("SUBDIVISAO")),hours(x.get("HORASEMANAL"))])
     return rows
 def stats(rows):
     return dict(count=len(rows),names=len(set(" ".join(r[0].split()).upper() for r in rows)),gross=sum(r[1] for r in rows if r[1] is not None),discount=sum(r[2] for r in rows if r[2] is not None),net=sum(r[3] for r in rows if r[3] is not None),missing=[sum(r[i] is None for r in rows) for i in (1,2,3)],positive=sum(r[1] is not None and r[1]>0 for r in rows),mismatch=sum(all(r[i] is not None for i in (1,2,3)) and r[1]-r[2]!=r[3] for r in rows))
@@ -104,6 +104,7 @@ def selftest():
     r=parse([x],"mendonca",2026,1)[0];assert r==["PESSOA TESTE",123456,None,123456,"CARGO TESTE","",40.0]
     assert money("-0,00999999999999091")==-1 and money("0")==0 and money("") is None
     assert stats([r])["missing"]==[0,1,0]
+    assert parse([{**x,"UNIDADE":"UNIDADE SALES","SUBDIVISAO":"SUBDIVISAO"}],"sales",2026,1)[0][5]=="UNIDADE SALES"
     for bad in [[],[{**x,"REFERENCIA_NOME":"Folha Mensal - Fevereiro"}],[{**x,"LIQUIDO":"1,005"}]]:
         try:parse(bad,"mendonca",2026,1)
         except (ValueError,InvalidOperation):pass
