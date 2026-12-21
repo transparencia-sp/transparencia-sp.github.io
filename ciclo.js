@@ -45,7 +45,7 @@ core.mount=function(){
  const add=(p,t,v,attrs={})=>{const e=document.createElement(t);if(v!==undefined)e.textContent=String(v);for(const [k,a] of Object.entries(attrs))e.setAttribute(k,a);p.append(e);return e},btn=(p,label,fn,attrs={})=>{const b=add(p,"button",label,{type:"button",...attrs});b.onclick=fn;return b},link=(p,label,href)=>add(p,"a",label,{href,target:"_blank",rel:"noopener noreferrer"}),cash=v=>v===null||v===undefined?"Não informado":brl(v/100),fmt=x=>x.toLocaleString("pt-BR");
  const host=add(parent,"section",undefined,{class:"card audit-section","data-ciclo":""});parent.prepend(host);
  add(host,"h2","Trilha contratual municipal");
- add(host,"p","Contratos da Prefeitura de Mendonça, aditivos acumulados e execução declarada — fonte municipal independente do PNCP. Abra um contrato para ver empenhos com referência explícita no detalhe oficial e conferir o TCESP.");
+ add(host,"p","Contratos da Prefeitura de Mendonça, observatório de obras e emendas estaduais, aditivos acumulados e execução declarada — fonte municipal independente do PNCP. Abra um contrato para ver empenhos com referência explícita no detalhe oficial e conferir o TCESP.");
  const controls=add(host,"div",undefined,{class:"report-dossier-tools"}),yl=add(controls,"label","Exercício da consulta "),year=add(yl,"select",undefined,{"aria-label":"Exercício da trilha contratual"}),current=new Date().getFullYear();
  for(let y=current;y>=2024;y--)add(year,"option",String(y),{value:y});
  const sl=add(controls,"label","Buscar contrato, fornecedor ou objeto "),q=add(sl,"input",undefined,{type:"search",placeholder:"Ex.: NOROMIX, 0065/26, recapeamento","aria-label":"Pesquisar contratos municipais"});
@@ -72,6 +72,7 @@ core.mount=function(){
  const prev=btn(bar,"Anterior",()=>{page--;draw()}),next=btn(bar,"Próxima",()=>{page++;draw()});prev.disabled=page===0;next.disabled=(page+1)*20>=list.length;add(bar,"span",list.length?(page*20+1)+"–"+Math.min((page+1)*20,list.length)+" de "+list.length:"Nenhum localizado");
  const show=list.slice(page*20,page*20+20),tbody=table(out,[...head,"Consultar"],show.map(c=>[...cells(c),""]),"data-ciclo-results"),panel=add(out,"section",undefined,{"data-ciclo-detail":""});
  [...tbody.rows].forEach((tr,i)=>btn(tr.cells[head.length],"Abrir trilha",()=>detail(show[i],panel)));
+ if(root.ObrasObservatorio){const obrasHost=document.createElement("div");out.prepend(obrasHost);root.ObrasObservatorio.render({host:obrasHost,pack:p,meta,get,open:c=>{detail(c,panel);panel.scrollIntoView({block:"start",behavior:"smooth"})},add,btn,cash,table,rt,csv});}
  if(root.CicloRadar){const radarHost=document.createElement("div");out.prepend(radarHost);root.CicloRadar.render({host:radarHost,pack:p,meta,catalog,get,open:c=>detail(c,panel),add,btn,cash,table,rt,csv});}
  }
  async function tce(y){
