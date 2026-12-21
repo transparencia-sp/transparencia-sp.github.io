@@ -117,6 +117,7 @@ api.mount=function(){
   table(p,["Campo","Informação"],heads.map((h,i)=>[h,rowCells(r,m)[i]]));
   const sources=add(p,"p");link(sources,"Histórico e documentos na fonte municipal",c.portal);sources.append(" · ");link(sources,"Listagem JSON oficial do exercício",source(city,y));sources.append(" · ");for(const [label,url] of documentLinks(city,y,r)){link(sources,label,url);sources.append(" · ")}link(sources,"Consulta no TCESP",tceExpenseUrl(y));
   add(p,"p","Atalhos documentais oficiais por empenho (tipo OR quando classificação orçamentária); a disponibilidade e o conteúdo devem ser conferidos na origem.");
+  if(kind(r)==="Nome informado"&&root.MunicipalFolha?.traceName(r.name))button(p,"Rastrear nome na folha e despesas",()=>root.MunicipalFolha.openTrace(r.name));
   if(kind(r)==="Rubrica coletiva")add(p,"p","Rubrica coletiva: o registro municipal não discrimina beneficiários individuais. Não atribua este valor a uma pessoa.",{class:"value-hint"});
   if(peerState&&kind(r)==="Nome informado"){
    const hits=Object.entries(peerState.years).flatMap(([yr,p])=>p.rows.filter(x=>kind(x)==="Nome informado"&&norm(x.name)===norm(r.name)).map(x=>({yr,x})));

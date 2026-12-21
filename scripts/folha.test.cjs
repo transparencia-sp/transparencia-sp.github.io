@@ -40,3 +40,20 @@ test("cruzamento regional conta municípios distintos na mesma competência",()=
  const a=[{city:"mendonca",key:"2026-11",rows:[row("Á NOME",200000),row("Á NOME",500000),row("SÓ",100)]},{city:"sales",key:"2026-11",rows:[row("A NOME",300000),row("SÓ",0)]},{city:"jose-bonifacio",key:"2026-10",rows:[row("A NOME",300000),row("SÓ",100)]}];
  const g=F.regionalCross(a);assert.equal(g.length,1);assert.equal(g[0].cities.size,2);assert.equal(g[0].hits.length,3);assert.equal(g[0].key,"2026-11")
 });
+
+test("rastreio nominal exige nome completo, restringe pessoa física e Prefeitura e não projeta CPF",()=>{
+ assert.equal(F.traceName("  Á Nome  "),"A NOME");assert.equal(F.traceName("Á"),"");assert.equal(F.traceName("111.222.333-44"),"");
+ const base={ano:2026,mesNum:1,orgao:"PREFEITURA MUNICIPAL",fornecedor:"Á Nome",empenho:"001-2026",fornecedorId:"CPF - PESSOA FÍSICA - 11122233344",data:"01/01/2026",evento:"Valor Pago",valor:15};
+ const out=F.traceProject("tcesp","mendonca","2026-01",[base,{...base,fornecedorId:"CNPJ - PESSOA JURÍDICA - 12345678901234"},{...base,orgao:"CÂMARA MUNICIPAL"},{...base,fornecedor:"A NOME FILHO"},{...base,mesNum:2}],"A NOME");
+ assert.equal(out.length,1);assert.equal(out[0].value,1500);assert.equal(out[0].reference,"1");assert.equal(out[0].date,"2026-01-01");assert(!JSON.stringify(out).includes("11122233344"));assert(!("fornecedorId" in out[0]))
+});
+test("rastreio cruzado exige mesmo nome, município, exercício e número; fases não são somadas",()=>{
+ const d={kind:"diarias",city:"mendonca",key:"2026-01",name:"Á Nome",reference:"1",date:"2026-01-01",gross:100,discount:10,net:90};
+ const t={kind:"tcesp",city:"mendonca",key:"2026-02",name:"A Nome",reference:"1",date:"2026-02-01",value:100};
+ const all=F.traceJoin([d,t,{...t,city:"sales"},{...t,key:"2025-01",date:"2025-01-01"},{...t,name:"OUTRA PESSOA"},{...t,kind:"folha"}]);
+ assert.equal(all.filter(x=>x.candidate).length,2);assert.equal(all.length,6);assert.equal(all.find(x=>x.kind==="diarias").net,90)
+});
+test("manifesto de despesas para rastreio exige município, competência, hash, contagens",()=>{
+ const k="2026-01",m={schema:1,municipio:"mendonca",months:{[k]:{file:k+".json",sha256:"a".repeat(64),checkedAt:"2026-12-21",despesas:{count:2,totalCents:123},receitas:{count:1,totalCents:100}}}};
+ assert.equal(F.validateTraceManifest(m,"mendonca"),m);assert.throws(()=>F.validateTraceManifest(m,"sales"));assert.throws(()=>F.validateTraceManifest({...m,months:{[k]:{...m.months[k],file:"../secret"}}},"mendonca"))
+});

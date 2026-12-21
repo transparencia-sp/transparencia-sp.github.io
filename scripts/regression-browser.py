@@ -408,6 +408,42 @@ def run(browser,mobile=False):
  page.locator("[data-regional-table]").wait_for()
  assert page.locator("[data-regional-table] tbody tr").count()==4
  page.locator("[data-folha-regional] > summary").click()
+ # Source-specific synthetic data for the documentary dossier; do not modify the financial fixtures.
+ trace_path=re.compile(r"/updates/mendonca/(manifest\.json|2026-01\.json)(?:\?.*)?$")
+ def trace_route(rr):
+  z=records(2026,1)
+  base_row={**z["despesas"][0],"empenho":"1-2026","fornecedorId":"CPF - PESSOA FÍSICA - 11122233344","fornecedor":"NOROMIX TESTE","valor":13}
+  z["despesas"]=[base_row,{**base_row,"evento":"Valor Liquidado","valor":13},{**base_row,"orgao":"CÂMARA MUNICIPAL"},{**base_row,"fornecedorId":"CNPJ - PESSOA JURÍDICA - 10558895000138"},{**base_row,"fornecedor":"OUTRA PESSOA"}]
+  raw=json.dumps(z,ensure_ascii=False,separators=(",",":")).encode()
+  def stat(a):return {"count":len(a),"totalCents":sum(round(x["valor"]*100) for x in a)}
+  if "manifest.json" in rr.request.url:rr.fulfill(json={"schema":1,"municipio":"mendonca","months":{"2026-01":{"file":"2026-01.json","sha256":hashlib.sha256(raw).hexdigest(),"checkedAt":"2026-12-21T00:00:00Z",**{k:stat(v) for k,v in z.items()}}}})
+  else:rr.fulfill(status=200,content_type="application/json",body=raw)
+ page.route(trace_path,trace_route)
+ page.get_by_role("button",name="Rastrear este nome nas fontes",exact=True).click()
+ assert page.get_by_label("Nome completo para rastreio").input_value()=="NOROMIX TESTE"
+ page.get_by_label("Município do rastreio").select_option("mendonca")
+ page.get_by_role("button",name="Rastrear nome nas fontes",exact=True).click()
+ page.locator("[data-trace-table]").wait_for(timeout=30000)
+ assert page.locator("[data-trace-table] tbody tr").count()==8
+ assert page.locator("[data-trace-table] tbody tr").filter(has_text="Nº e nome coincidem").count()==3
+ assert "11122233344" not in page.locator("[data-trace-table]").inner_text()
+ assert page.locator("[data-trace-coverage] tbody tr").count()==3
+ page.get_by_label("Exibir fonte do rastreio").select_option("tcesp")
+ assert page.locator("[data-trace-table] tbody tr").count()==2
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV integral do rastreio").click()
+ trace_csv=Path(dl.value.path()).read_text(encoding="utf-8-sig")
+ assert len(list(csv.reader(io.StringIO(trace_csv),delimiter=";")))==9 and "11122233344" not in trace_csv
+ with page.expect_popup() as wp:page.get_by_role("button",name="PDF / JSON do rastreio").click()
+ tp=wp.value;tp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with tp.expect_download() as dw:tp.get_by_role("button",name="Baixar anexo JSON").click()
+ trace_json=Path(dw.value.path()).read_text();ev=json.loads(trace_json)["evidence"]
+ assert len(ev["rows"])==8 and "11122233344" not in trace_json
+ assert sum(x["candidate"] for x in ev["rows"])==3
+ with tp.expect_download() as dw:tp.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ tp.close()
+ page.unroute(trace_path,trace_route)
+ page.locator("[data-folha-trace] > summary").click()
  with page.expect_popup() as wp:page.locator("#reportBtn").click()
  fp=wp.value;fp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
  with fp.expect_download() as dw:fp.get_by_role("button",name="Baixar anexo JSON").click()
