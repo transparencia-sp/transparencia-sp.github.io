@@ -41,6 +41,20 @@ def route(r):
   y=int(re.search(r"data-(\d{4})\.js",url).group(1));r.fulfill(status=200,headers={"Access-Control-Allow-Origin":"*"},content_type="text/javascript",body=f"window.TCESP_ANNUAL_DATA[{y}]="+json.dumps(records(y,1))+";");return
  if "/updates/pncp/mendonca.json" in url or "/updates/compras-pncp/mendonca.json" in url:
   r.fulfill(json={"schema":1,"source":"compras" if "/compras-pncp/" in url else "pncp","city":"mendonca","code":"3529500","orgs":{"10558895000138":"MUNICIPIO TESTE"},"partitions":{"editais|3529500:6|2026-10-01":{"kind":"editais","selector":"3529500:6","start":"2026-10-01","end":"2026-12-20","extractedAt":"2026-12-20T00:00:00Z","count":1,"rows":[{"numeroControlePNCP":"10558895000138-1-1/2026","orgaoEntidade":{"cnpj":"10558895000138","razaoSocial":"MUNICIPIO TESTE","esferaId":"M"},"unidadeOrgao":{"codigoIbge":"3529500"},"modalidadeId":6,"dataPublicacaoPncp":"2026-12-15","objetoCompra":"EDITAL SINTÉTICO","valorTotalEstimado":123}]}}, "failures":{}});return
+ if "/updates/folha/" in url:
+  city="mendonca" if "/mendonca/" in url else "jose-bonifacio"
+  entity="1" if city=="mendonca" else "2"
+  base_url="https://transparencia.mendonca.sp.gov.br/transparencia" if city=="mendonca" else "https://transparencia.josebonifacio.sp.gov.br"
+  months={}
+  for key,label in [("2026-10","Outubro"),("2026-11","Novembro")]:
+   mon=key[5:];src=base_url+"/VersaoJson/Pessoal/?ConectarExercicio=2026&Listagem=Servidores&Empresa="+entity+"&Ano=2026&MesFinalPeriodo="+mon
+   rows=[["NOROMIX TESTE",100000,20000,80000,"CARGO TESTE","UNIDADE TESTE",40],["NOROMIX TESTE",None,None,0,"","",None],["PESSOA TESTE",200000,50000,150000,"CARGO TESTE","UNIDADE TESTE",40]] if city=="mendonca" else [["PESSOA TESTE",200000,50000,150000,"CARGO TESTE","UNIDADE TESTE",40]]
+   pack_={"schema":1,"city":city,"entity":entity,"key":key,"source":src,"sourceSha256":"a"*64,"checkedAt":"2026-12-21T00:00:00Z","captureMethod":"api-http","reference":"Folha Mensal - "+label,"rows":rows}
+   payload=json.dumps(pack_,ensure_ascii=False,separators=(",",":")).encode()
+   months[key]={"file":key+".json","sha256":hashlib.sha256(payload).hexdigest(),**{k:pack_[k] for k in ("source","sourceSha256","checkedAt","captureMethod","reference")},"count":len(rows),"names":len(set(x[0] for x in rows)),"gross":sum(x[1] or 0 for x in rows),"discount":sum(x[2] or 0 for x in rows),"net":sum(x[3] or 0 for x in rows),"missing":[sum(x[i] is None for x in rows) for i in (1,2,3)],"positive":sum(bool(x[1] and x[1]>0) for x in rows),"mismatch":0}
+   if url.endswith(key+".json"):r.fulfill(status=200,content_type="application/json",body=payload);return
+  if url.endswith("manifest.json"):r.fulfill(json={"schema":1,"city":city,"entity":entity,"months":months,"failures":{}});return
+  r.fulfill(status=404);return
  if "/updates/diarias/" in url:
   source="https://transparencia.mendonca.sp.gov.br/transparencia/VersaoJson/Despesas/?ConectarExercicio=2026&Listagem=Diarias&DiaInicioPeriodo=01&MesInicialPeriodo=01&DiaFinalPeriodo=31&MesFinalPeriodo=12&Ano=2026&Empresa=1&MostraDadosConsolidado=False"
   row={"emp":"1","liq":"1","order":"4","date":"2026-01-02","gross":1300,"cancelled":300,"name":"NOROMIX TESTE","role":"CARGO TESTE","org":"0201 - GABINETE","unit":"UNIDADE TESTE","element":"DIÁRIAS - CIVIL","category":"3.3.90.14.14","quantity":"","history":True,"topics":["Capacitação / evento"],"places":["Araçatuba"]}
@@ -327,7 +341,34 @@ def run(browser,mobile=False):
  cp.close()
  with page.expect_download() as dl:page.locator("#csvBtn").click()
  assert "NOROMIX TESTE" in Path(dl.value.path()).read_text(encoding="utf-8-sig")
- for t in ["receitas","gastos","diarias","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
+ choose(page,"folha",mobile)
+ page.locator("[data-folha-table]").wait_for(timeout=15000)
+ page.locator("[data-folha-compare-table]").wait_for(timeout=15000)
+ assert page.locator("[data-folha-table] tbody tr").count()==3
+ assert page.locator("[data-folha-compare-table] tbody tr").count()==2
+ assert "3" in page.locator("[data-folha-official] .cards").inner_text()
+ page.get_by_label("Pesquisar nome ou cargo",exact=True).fill("NOROMIX")
+ assert page.locator("[data-folha-table] tbody tr").count()==2
+ page.get_by_label("Valor mínimo (R$)",exact=True).fill("1000")
+ assert page.locator("[data-folha-table] tbody tr").count()==1
+ with page.expect_download() as dl:page.locator("#csvBtn").click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
+ page.locator("[data-folha-table] button").first.click()
+ page.locator("[data-folha-profile]").wait_for(timeout=15000)
+ assert page.locator("[data-folha-profile] tbody tr").count()==4
+ page.get_by_text("Diárias municipais — coincidência por nome",exact=True).wait_for()
+ with page.expect_popup() as wp:page.locator("#reportBtn").click()
+ fp=wp.value;fp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with fp.expect_download() as dw:fp.get_by_role("button",name="Baixar anexo JSON").click()
+ payload=json.loads(Path(dw.value.path()).read_text());assert len(payload["evidence"]["rows"])==1 and payload["evidence"]["rows"][0][0]=="NOROMIX TESTE"
+ with fp.expect_download() as dw:fp.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ fp.close()
+ page.get_by_role("button",name="Limpar filtros",exact=True).click()
+ page.get_by_label("Competência da folha",exact=True).select_option("2026-10")
+ page.locator("[data-folha-table]").wait_for(timeout=15000)
+ assert "Outubro/2026" in page.locator("[data-folha-official]").inner_text()
+ for t in ["receitas","gastos","diarias","folha","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
  print("PASS", "mobile" if mobile else "desktop", "cobertura, cartões, paginação, CSV integral, CNPJ, relatório/hash, cruzamento, comparação, PNCP parcial/indisponível, busca reversa por valor, caderno privado, 17 seções")

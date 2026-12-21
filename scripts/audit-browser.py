@@ -31,7 +31,7 @@ def check_page(page, viewport, mobile):
         return EXPECTED
     record("Mendonça "+("mobile" if mobile else "desktop")+" inicialização",load)
     if results[-1]["status"]!="pass": return
-    sections={"painel":"painel","despesas":"tableSec","receitas":"tableSec","gastos":"tableSec","diarias":"travelSec","auditoria":"auditSec","comparar":"compareSec","eleitoral":"electoralSec","pncp":"pncpSec","emendas":"emendasSec","precos":"pricesSec","cruzar":"crossSec","pergunte":"askSec","qualidade":"qualitySec","entenda":"entendaSec"}
+    sections={"painel":"painel","despesas":"tableSec","receitas":"tableSec","gastos":"tableSec","diarias":"travelSec","folha":"folhaSec","auditoria":"auditSec","comparar":"compareSec","eleitoral":"electoralSec","pncp":"pncpSec","emendas":"emendasSec","precos":"pricesSec","cruzar":"crossSec","pergunte":"askSec","qualidade":"qualitySec","entenda":"entendaSec"}
     def choose(tab):
         if mobile: page.locator("#moduleSelect").select_option(tab)
         else: page.locator('nav button[data-tab="'+tab+'"]').click()
@@ -39,6 +39,13 @@ def check_page(page, viewport, mobile):
         assert page.evaluate("location.hash")=="#"+tab
     for tab in sections:
         record(("mobile" if mobile else "desktop")+" aba "+tab,lambda tab=tab:choose(tab))
+    def payroll():
+        choose("folha")
+        page.locator("[data-folha-table]").wait_for(timeout=30000)
+        assert page.locator("[data-folha-series] tbody tr").count()>=1
+        assert page.locator("[data-folha-table] tbody tr").count()>0
+        return "Folha mensal oficial carregada; SHA-256, manifesto, totais e competência verificados pelo módulo."
+    record(("mobile" if mobile else "desktop")+" folha municipal",payroll)
     def cross():
         choose("cruzar")
         expected=page.evaluate("""async () => {

@@ -5,6 +5,10 @@ on:
     paths:
       - 'app.js'
       - 'diarias.js'
+      - 'folha.js'
+      - 'updates/folha/**'
+      - 'scripts/update-folha.py'
+      - 'scripts/folha.test.cjs'
       - 'updates/diarias/**'
       - 'index.html'
       - 'style.css'
@@ -28,6 +32,10 @@ jobs:
         run: |
           node --check app.js
           node --check diarias.js
+          node --check folha.js
+          node --test scripts/folha.test.cjs
+          python3 scripts/update-folha.py --self-test
+          python3 scripts/update-folha.py --verify
           node --test scripts/diarias.test.cjs
           python3 scripts/update-diarias.py --self-test
           node -e "const d=require('./diarias.js'),fs=require('node:fs'); for(const c of Object.keys(d.configs)){const path='updates/diarias/'+c+'.json';if(fs.existsSync(path))d.validate(JSON.parse(fs.readFileSync(path)),c)}"
