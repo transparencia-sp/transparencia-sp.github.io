@@ -45,7 +45,7 @@ core.mount=function(){
  const add=(p,t,v,attrs={})=>{const e=document.createElement(t);if(v!==undefined)e.textContent=String(v);for(const [k,a] of Object.entries(attrs))e.setAttribute(k,a);p.append(e);return e},btn=(p,label,fn,attrs={})=>{const b=add(p,"button",label,{type:"button",...attrs});b.onclick=fn;return b},link=(p,label,href)=>add(p,"a",label,{href,target:"_blank",rel:"noopener noreferrer"}),cash=v=>v===null||v===undefined?"Não informado":brl(v/100),fmt=x=>x.toLocaleString("pt-BR");
  const host=add(parent,"section",undefined,{class:"card audit-section","data-ciclo":""});parent.prepend(host);
  add(host,"h2","Trilha contratual municipal");
- add(host,"p","Contratos da Prefeitura de Mendonça, observatório de obras e emendas estaduais, aditivos acumulados e execução declarada — fonte municipal independente do PNCP. Abra um contrato para ver empenhos com referência explícita no detalhe oficial e conferir o TCESP.");
+ add(host,"p","Contratos da Prefeitura de Mendonça, observatório de obras e emendas estaduais, rastreamento financeiro, aditivos acumulados e execução declarada — fonte municipal independente do PNCP. Abra um contrato para ver empenhos com referência explícita no detalhe oficial e conferir o TCESP.");
  const controls=add(host,"div",undefined,{class:"report-dossier-tools"}),yl=add(controls,"label","Exercício da consulta "),year=add(yl,"select",undefined,{"aria-label":"Exercício da trilha contratual"}),current=new Date().getFullYear();
  for(let y=current;y>=2024;y--)add(year,"option",String(y),{value:y});
  const sl=add(controls,"label","Buscar contrato, fornecedor ou objeto "),q=add(sl,"input",undefined,{type:"search",placeholder:"Ex.: NOROMIX, 0065/26, recapeamento","aria-label":"Pesquisar contratos municipais"});
@@ -73,6 +73,7 @@ core.mount=function(){
  const show=list.slice(page*20,page*20+20),tbody=table(out,[...head,"Consultar"],show.map(c=>[...cells(c),""]),"data-ciclo-results"),panel=add(out,"section",undefined,{"data-ciclo-detail":""});
  [...tbody.rows].forEach((tr,i)=>btn(tr.cells[head.length],"Abrir trilha",()=>detail(show[i],panel)));
  if(root.ObrasObservatorio){const obrasHost=document.createElement("div");out.prepend(obrasHost);root.ObrasObservatorio.render({host:obrasHost,pack:p,meta,get,open:c=>{detail(c,panel);panel.scrollIntoView({block:"start",behavior:"smooth"})},add,btn,cash,table,rt,csv});}
+ if(root.FinanceTrace&&p.year===2026){const financeHost=document.createElement("div");out.prepend(financeHost);root.FinanceTrace.render({host:financeHost,pack:p,meta,get,open:c=>detail(c,panel),tce,add,btn,cash,table,rt,csv});}
  if(root.CicloRadar){const radarHost=document.createElement("div");out.prepend(radarHost);root.CicloRadar.render({host:radarHost,pack:p,meta,catalog,get,open:c=>detail(c,panel),add,btn,cash,table,rt,csv});}
  }
  async function tce(y){
@@ -81,7 +82,7 @@ core.mount=function(){
  }
  function detail(c,panel){const token=++detailRev,pack=p,z=meta,ds=links(pack,c);panel.replaceChildren();add(panel,"h3","Contrato "+c.code+" · "+c.name);
  const fields=[["Exercício da fotografia",pack.year],["Exercício de origem",c.contractYear],["CNPJ",c.cnpj],["Número externo informado",c.number||"—"],["Processo licitatório informado",c.process||"—"],["Modalidade",c.modality||"—"],["Objeto conforme fonte",c.object||"—"],["Assinatura",c.signed||"—"],["Publicação",c.published||"—"],["Vigência inicial",c.start||"—"],["Vencimento original",c.originalEnd||"—"],["Vencimento atual",c.end||"—"],["Anulação",c.cancelled||"—"],["Encerramento",c.closed||"—"],...labels.map((l,i)=>[l,cash(c.amounts[i])]),["Original + aditado (aritmética)",cash(sum(c.amounts[0],c.amounts[1]))]];
- table(panel,["Campo municipal","Informação"],fields,"data-ciclo-contract");if(root.CicloRadar)root.CicloRadar.timeline({host:panel,contract:c,pack,meta:z,catalog,get,add,btn,cash,table,rt,csv});const dtHeads=["Empenho","Tipo","Data original","Referência informada","Termo informado","Valor empenhado original","Fonte"];
+ table(panel,["Campo municipal","Informação"],fields,"data-ciclo-contract");if(root.FinanceTrace?.focusContract&&pack.year===2026)btn(panel,"Rastrear receitas e ordens deste contrato",()=>root.FinanceTrace.focusContract(c.code));if(root.CicloRadar)root.CicloRadar.timeline({host:panel,contract:c,pack,meta:z,catalog,get,add,btn,cash,table,rt,csv});const dtHeads=["Empenho","Tipo","Data original","Referência informada","Termo informado","Valor empenhado original","Fonte"];
  const dtRows=ds.map(d=>[d.number,d.type,d.date||"—",d.code,d.term||d.aditId||"—",cash(d.amount),""]);
  add(panel,"h4","Empenhos com código contratual explícito");const body=table(panel,dtHeads,dtRows,"data-ciclo-links");[...body.rows].forEach((tr,i)=>link(tr.cells[6],"Detalhe oficial",ds[i].source));
  add(panel,"p",ds.length?ds.length+" detalhe(s) disponíveis. A varredura é parcial; não representa todos os empenhos deste contrato.":"Nenhum vínculo explícito localizado no lote publicado; confira o documento oficial.");
