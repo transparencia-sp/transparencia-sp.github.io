@@ -56,8 +56,12 @@ obras_fields={"Número da Emenda":obras_row[0],"CNPJ do Beneficiário":"46.935.1
 obras_pack={"schema":1,"city":"mendonca","source":"https://www.transparencia.sp.gov.br/EmendasParlamentares/Concedidas","sourceSha256":"a"*64,"captureMethod":"browser-rendered-table","checkedAt":obras_time,"filter":{"location":"MENDONÇA","origin":"Estadual","years":"Todos"},"sourceCount":1,"rows":[obras_row],"details":[{"fields":obras_fields,"finance":[["2026","R$ 80,00","R$ 80,00","R$ 80,00"]],"documents":[{"title":"Termo teste","url":"https://demandas.spsempapel.sp.gov.br/demandas/documento/A12345"}]}]}
 obras_bytes=json.dumps(obras_pack,ensure_ascii=False,separators=(",",":")).encode()
 obras_manifest={"schema":1,"city":"mendonca","file":"emendas-estaduais.json","sha256":hashlib.sha256(obras_bytes).hexdigest(),"checkedAt":obras_time,"count":1,"details":1}
+trace_bytes=(root/"updates/obras/mendonca/rastreamento-2026.json").read_bytes()
+trace_manifest=json.loads((root/"updates/obras/mendonca/rastreamento-manifest.json").read_text())
 def route(r):
  url=r.request.url
+ if "/updates/obras/mendonca/rastreamento-manifest.json" in url:r.fulfill(json=trace_manifest);return
+ if "/updates/obras/mendonca/rastreamento-2026.json" in url:r.fulfill(content_type="application/json",body=trace_bytes);return
  if "/updates/obras/mendonca/manifest.json" in url:r.fulfill(json=obras_manifest);return
  if "/updates/obras/mendonca/emendas-estaduais.json" in url:r.fulfill(content_type="application/json",body=obras_bytes);return
  if "/updates/ciclo/mendonca/history/manifest.json" in url:r.fulfill(json=ciclo_history);return
@@ -535,6 +539,32 @@ def run(browser,mobile=False):
  page.locator("[data-ciclo-run]").click()
  page.locator("[data-ciclo-results] tbody tr").wait_for()
  assert "1 de 1 contratos PJ" in page.locator("[data-ciclo-status]").inner_text()
+ page.locator("[data-rastreamento] summary").first.click()
+ page.locator("[data-rastreamento-table] tbody tr").first.wait_for(timeout=30000)
+ assert "32 empenhos originais" in page.locator("[data-rastreamento-status]").inner_text()
+ page.get_by_label("Pesquisar rastreamento financeiro").fill("3992")
+ page.locator("[data-rastreamento-table] tbody tr").filter(has_text="3992/2026").get_by_role("button",name="Abrir trilha financeira").click()
+ assert "202623560001" in page.locator("[data-rastreamento-emenda]").inner_text()
+ assert "2026-06-23" in page.locator("[data-rastreamento-receita-detalhe]").inner_text()
+ assert "25586" in page.locator("[data-rastreamento-ordens]").inner_text()
+ assert "377.303,38" in page.locator("[data-rastreamento-ordens]").inner_text()
+ with page.expect_popup() as tp:page.get_by_role("button",name="PDF / JSON da trilha financeira",exact=True).click()
+ tp0=tp.value;tp0.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with tp0.expect_download() as dw:tp0.get_by_role("button",name="Baixar anexo JSON").click()
+ ev=json.loads(Path(dw.value.path()).read_text())["evidence"]["trace"]
+ assert ev["orderTotals"]==[40224241,2493903,37730338]
+ with tp0.expect_download() as dw:tp0.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ tp0.close()
+ page.get_by_label("Pesquisar rastreamento financeiro").fill("")
+ page.get_by_label("Filtro rastreamento financeiro").select_option("ambiguous")
+ assert page.locator("[data-rastreamento-table] tbody tr").count()==1
+ page.locator("[data-rastreamento-table] tbody tr button").click()
+ assert "não atribuímos" in page.locator("[data-rastreamento-detail]").inner_text()
+ page.locator("[data-rastreamento-cadastro] summary").click()
+ page.get_by_label("Pesquisar cadastro municipal de emendas").fill("202623560001")
+ assert page.locator("[data-rastreamento-cadastro-table] tbody tr").count()==2
+ page.locator("[data-rastreamento] summary").first.click()
  page.locator("[data-obras] summary").first.click()
  page.locator("[data-obras-table] tbody tr").wait_for()
  page.get_by_label("Categoria de obra").select_option("building")

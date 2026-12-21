@@ -9,6 +9,9 @@ on:
       - 'ciclo.js'
       - 'ciclo-radar.js'
       - 'obras.js'
+      - 'rastreamento.js'
+      - 'scripts/build-rastreamento.py'
+      - 'scripts/rastreamento.test.cjs'
       - 'updates/obras/**'
       - 'scripts/archive-ciclo.cjs'
       - 'scripts/ciclo-radar.test.cjs'
@@ -47,6 +50,8 @@ jobs:
           node --check ciclo.js
           node --check ciclo-radar.js
           node --check obras.js
+          node --check rastreamento.js
+          node --test scripts/rastreamento.test.cjs
           node --test scripts/obras.test.cjs
           node --test scripts/ciclo-radar.test.cjs
           node scripts/archive-ciclo.cjs --verify
