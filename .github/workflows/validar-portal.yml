@@ -7,6 +7,10 @@ on:
       - 'diarias.js'
       - 'folha.js'
       - 'ciclo.js'
+      - 'ciclo-radar.js'
+      - 'scripts/archive-ciclo.cjs'
+      - 'scripts/ciclo-radar.test.cjs'
+      - 'updates/ciclo/**'
       - 'scripts/update-ciclo.py'
       - 'scripts/ciclo.test.cjs'
       - 'updates/folha/**'
@@ -39,6 +43,9 @@ jobs:
           node --check diarias.js
           node --check folha.js
           node --check ciclo.js
+          node --check ciclo-radar.js
+          node --test scripts/ciclo-radar.test.cjs
+          node scripts/archive-ciclo.cjs --verify
           node --test scripts/ciclo.test.cjs
           python3 scripts/update-ciclo.py --self-test
           node --test scripts/folha.test.cjs
