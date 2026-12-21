@@ -70,6 +70,43 @@ function regionalCross(snapshots){
  }
  return [...grouped.values()].filter(g=>g.cities.size>1).sort((a,b)=>b.key.localeCompare(a.key)||a.name.localeCompare(b.name,"pt-BR"))
 }
+// Identical normalized public names are documentary coincidences, not identities.
+// The projection deliberately discards supplier IDs and any private identifiers.
+const traceTypes={folha:"Folha mensal",diarias:"Diárias municipais",tcesp:"Despesas TCESP"};
+function traceName(s){const q=norm(s);return q.length>=5&&q.length<=180&&/^[\p{L}][\p{L}\s.'’\-]*$/u.test(q)&&q.split(/\s+/).length>=2?q:""}
+const safeTraceText=v=>String(v??"").replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b\d{8,}\b/g,"[identificação omitida]").slice(0,180);
+function traceReference(v,y){const m=/^(\d+)(?:\s*[-/]\s*(\d{4}))?$/.exec(String(v??"").trim());return m&&(!m[2]||m[2]===y)&&m[1].length<=7?m[1].replace(/^0+(?=\d)/,""):null}
+const tracePerson=r=>/CPF|PESSOA FISICA/.test(norm(r.fornecedorId))&&!/CNPJ|JURIDICA/.test(norm(r.fornecedorId));
+function traceDate(v,key){const s=String(v??"").trim();if(/^\d{4}-\d\d-\d\d$/.test(s))return s;if(/^\d\d\/\d\d\/\d{4}$/.test(s))return s.split("/").reverse().join("-");return key}
+function traceProject(kind,city,key,rows,name){
+ const q=traceName(name);if(!q||!keyOK(key)||!traceTypes[kind])return [];
+ const y=key.slice(0,4),out=[];
+ for(const r of rows){
+  const original=kind==="folha"?r[0]:kind==="diarias"?r.name:r.fornecedor;
+  if(norm(original)!==q)continue;
+  const common={kind,city,key,name:safeTraceText(original)};
+  if(kind==="folha")out.push({...common,date:key,unit:safeTraceText([r[4],r[5]].filter(Boolean).join(" · ")),reference:"",stage:"Folha mensal normal",gross:r[1],discount:r[2],net:r[3],value:null});
+  else if(kind==="diarias"){
+   if(!r.date.startsWith(key+"-"))continue;
+   out.push({...common,date:r.date,unit:safeTraceText([r.role,r.org,r.unit].filter(Boolean).join(" · ")),reference:traceReference(r.emp,y)||"",stage:"Bruto menos anulações",gross:r.gross,discount:r.cancelled,net:r.gross-r.cancelled,value:null})
+  }else{
+   if(!tracePerson(r)||!norm(r.orgao).includes("PREFEITURA")||+r.ano!==+y||+r.mesNum!==+key.slice(5))continue;
+   const v=Math.round(r.valor*100);if(!Number.isSafeInteger(v))continue;
+   out.push({...common,date:traceDate(r.data,key),unit:safeTraceText(r.orgao),reference:traceReference(r.empenho,y)||"",stage:safeTraceText(r.evento),gross:null,discount:null,net:null,value:v})
+  }
+ }
+ return out
+}
+function traceJoin(rows){
+ const refs=new Map();
+ for(const r of rows){if(r.kind==="folha"||!r.reference)continue;const k=[r.city,r.key.slice(0,4),norm(r.name),r.reference].join("|");if(!refs.has(k))refs.set(k,new Set());refs.get(k).add(r.kind)}
+ return rows.map(r=>({...r,candidate:r.kind!=="folha"&&!!r.reference&&(refs.get([r.city,r.key.slice(0,4),norm(r.name),r.reference].join("|"))?.size||0)>1})).sort((a,b)=>b.date.localeCompare(a.date)||a.city.localeCompare(b.city)||a.kind.localeCompare(b.kind)||a.reference.localeCompare(b.reference))
+}
+function validateTraceManifest(d,city){
+ if(d?.schema!==1||d.municipio!==city||!d.months||typeof d.months!=="object"||Array.isArray(d.months))throw Error("Manifesto TCESP inválido");
+ for(const [k,m] of Object.entries(d.months)){if(!keyOK(k)||m.file!==k+".json"||!hashOK(m.sha256)||!Number.isFinite(Date.parse(m.checkedAt||m.publishedAt))||!["despesas","receitas"].every(t=>Number.isInteger(m[t]?.count)&&m[t].count>0&&Number.isSafeInteger(m[t].totalCents)))throw Error("Competência TCESP inválida")}
+ return d
+}
 function payDistribution(rows){
  const values=rows.filter(r=>r[1]>0).map(r=>r[1]).sort((a,b)=>a-b),n=values.length;
  const percentile=p=>n?values[Math.max(0,Math.ceil(n*p)-1)]:null;
@@ -82,7 +119,7 @@ function yearComparison(manifest,y){
  const a=manifest?.months||{},keys=Object.keys(a).filter(k=>k.startsWith(y+"-")&&a[(+y-1)+k.slice(4)]).sort();
  return keys.map(k=>({key:k,previous:(+y-1)+k.slice(4),a:a[(+y-1)+k.slice(4)],b:a[k]}))
 }
-const api={configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison,regionalSearch,regionalCross};
+const api={configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison,regionalSearch,regionalCross,traceName,traceReference,tracePerson,traceProject,traceJoin,validateTraceManifest};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 root.MunicipalFolha=api;
 api.mount=function(){
@@ -222,11 +259,124 @@ api.mount=function(){
   found.sort((a,b)=>b.key.localeCompare(a.key));status.textContent=loaded.length+"/"+keys.length+" competências verificadas · "+found.length+" registros com o nome informado."+(failed.length?" Indisponíveis: "+failed.join(", "):"");table(p,["Competência",...rowHeads],found.map(x=>[fmtMonth(x.key),...rowCells(x.row)]),"data-folha-profile");
   button(p,"PDF do histórico nominal",()=>report("Histórico nominal de folha",{Nome:name,"Competências verificadas":loaded.sort().join(", "),"Falhas":failed.join(", ")||"Nenhuma"},[],[reportTable("Linhas da folha por competência",["Competência",...rowHeads],found.map(x=>[fmtMonth(x.key),...rowCells(x.row)]))],loaded.map(k=>({key:k,...a.months[k]})),found));
   button(p,"Pesquisar este nome na região",()=>{if(regionalJump)regionalJump(name)});
+  if(traceName(name))button(p,"Rastrear este nome nas fontes",()=>traceJump?.(name));
   detailGuide(p,name);
   button(p,"CSV do histórico nominal",()=>downloadRows(["Competência",...rowHeads,"Fonte","SHA-256"],found.map(x=>[x.key,...rowCells(x.row),a.months[x.key].source,a.months[x.key].sourceSha256])));
   // Optional, conservative cross-check against the existing municipal per-diem snapshot.
   try{const r=await get("updates/diarias/"+city+".json"),d=root.MunicipalDiarias.validate(await r.json(),city);if(token!==profileToken||!p.isConnected)return;const candidates=Object.entries(d.years).map(([y,z])=>{const rows=z.rows.filter(x=>root.MunicipalDiarias.kind(x)==="Nome informado"&&norm(x.name)===norm(name));return{year:y,count:rows.length,net:root.MunicipalDiarias.totals(rows).net}}).filter(x=>x.count);add(p,"h4","Diárias municipais — coincidência por nome");if(candidates.length)table(p,["Exercício","Registros","Líquido aritmético (diárias)"],candidates.map(x=>[x.year,x.count,cash(x.net)]));else add(p,"p","Nenhuma coincidência nominal na base de diárias disponível.");add(p,"p",notes[4],{class:"value-hint"});link(p,"Abrir módulo de diárias","?municipio="+city+"#diarias")}catch{if(token===profileToken&&p.isConnected)add(p,"p","Cruzamento com diárias não disponível.")}
  }
+  let traceElement=null,traceJump=null;
+ const traceCatalog=Object.fromEntries((root.TCESP_CITIES||[]).map(x=>[x.id,x]));
+ const traceCity=cc=>traceCatalog[cc]?.nome||configs[cc]?.name||cc;
+ const traceNotes=[
+  "Consulta por nome completo normalizado, realizada neste dispositivo. Coincidências são referências documentais, nunca confirmação de identidade, vínculo, conflito de interesses ou irregularidade.",
+  "Folha mensal normal, diárias e despesas TCESP têm escopos e naturezas diferentes. Não existe total combinado. Empenho, liquidação e pagamento são fases distintas; o valor líquido da diária é bruto menos anulações, não prova de pagamento.",
+  "Nas despesas, somente Prefeitura e identificação de pessoa física na respectiva fonte; nenhum CPF, identificador do credor ou dado bancário é exibido ou exportado. A busca não identifica sócios ou parentes de fornecedores.",
+  "Coincidência de empenho = mesmo município, exercício, número normalizado e nome nas diárias e TCESP. Deve ser conferida na documentação original; registros não são fundidos.",
+  "O TCESP é consultado exclusivamente nas competências mensais públicas com manifesto, SHA-256 e contagens validadas, não na cache ou em importações locais. A cobertura pode ser menor que a do painel contábil histórico.",
+  "PNCP: a base do portal preserva somente fornecedores pessoas jurídicas; não é feita associação de pessoa física por nome a empresas ou contratos. O módulo de licitações permite consulta independente."
+ ];
+ function traceBox(p){
+  if(traceElement){p.append(traceElement);return}
+  const d=traceElement=card(p,"Rastreio nominal — folha, diárias e despesas","data-folha-trace",false);
+  add(d,"p","Pesquise o nome completo para consultar as fontes públicas integradas e localizar coincidências documentais em diferentes municípios e tipos de registro.");
+  add(d,"p",traceNotes[0]+" "+traceNotes[1],{class:"value-hint"});
+  const f=add(d,"div",undefined,{class:"daily-filters"}),sel=(label,opts)=>{const l=add(f,"label",label),e=add(l,"select",undefined,{"aria-label":label});opts.forEach(([v,t])=>e.add(new Option(t,v)));return e};
+  const l=add(f,"label","Nome completo para rastreio"),name=add(l,"input",undefined,{type:"search",maxlength:"180","aria-label":"Nome completo para rastreio",placeholder:"Nome completo, sem CPF"});
+  const scope=sel("Município do rastreio",[["regional","Região: Mendonça, José Bonifácio e Sales"],["allcities","Todos os municípios do painel (um mês)"],...Object.values(traceCatalog).map(x=>[x.id,x.nome])]);
+  const nowSP=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"numeric"}).formatToParts(new Date()),yearNow=+nowSP.find(x=>x.type==="year").value,monthNow=+nowSP.find(x=>x.type==="month").value;
+  const years=Array.from({length:Math.max(1,yearNow-2024+1)},(_,i)=>String(yearNow-i));
+  const year=sel("Exercício do rastreio",years.map(x=>[x,x])),month=sel("Mês do rastreio",[["all","Todos os meses encerrados"],...months.slice(1).map((m,i)=>[String(i+1).padStart(2,"0"),m])]);
+  month.value=String(Math.max(1,monthNow-1)).padStart(2,"0");
+  add(d,"p","O recorte anual pode carregar várias competências. Para uma consulta mais rápida, escolha um mês ou município.",{class:"value-hint"});
+  const actions=add(d,"div",undefined,{class:"daily-actions"}),out=add(d,"section");
+  let token=0;
+  function invalidate(){token++;out.replaceChildren();add(out,"p","Filtros alterados. Execute o rastreio para atualizar.",{role:"status"})}
+  for(const e of [name,scope,year,month])e.addEventListener("input",invalidate);
+  const officialTC=(cc,k)=>"https://transparencia.tce.sp.gov.br/api/json/despesas/"+encodeURIComponent(traceCatalog[cc].apiSlug)+"/"+k.slice(0,4)+"/"+Number(k.slice(5));
+  async function checkedBytes(path){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);try{const r=await fetch(path,{cache:"no-store",credentials:"same-origin",signal:controller.signal});if(!r.ok)throw Error("HTTP "+r.status);const raw=await r.arrayBuffer();return {raw,data:JSON.parse(new TextDecoder().decode(raw))}}finally{clearTimeout(timer)}}
+  async function run(){
+   const t=++token,q=traceName(name.value),y=year.value,m=month.value,cs=scope.value==="regional"?Object.keys(configs):scope.value==="allcities"?Object.keys(traceCatalog):[scope.value];
+   out.replaceChildren();const status=add(out,"p","",{role:"status"});
+   if(!q){status.textContent="Informe o nome completo (ao menos dois nomes, sem numerais ou CPF).";return}
+   if(scope.value==="allcities"&&m==="all"){status.textContent="Selecione um mês para pesquisar em todos os municípios do painel.";return}
+   const ks=(m==="all"?Array.from({length:+y===yearNow?monthNow-1:12},(_,i)=>y+"-"+String(i+1).padStart(2,"0")):[y+"-"+m]);
+   if(!ks.length){status.textContent="Ainda não há mês encerrado neste exercício.";return}
+   const coverage=[],records=[],metadata=[],jobs=[];
+   const mark=(cc,type,k,state,reason="",n=0)=>coverage.push({city:cc,kind:type,key:k,status:state,reason,count:n});
+   const scanned=(cc,type,k,rows,meta)=>{
+    const found=traceProject(type,cc,k,rows,q);records.push(...found);metadata.push({city:cc,kind:type,key:k,...meta});mark(cc,type,k,"Verificada","",found.length)
+   };
+   status.textContent="Verificando catálogos de "+cs.map(traceCity).join(", ")+"…";
+   await Promise.all(cs.map(async cc=>{
+    // Monthly payroll catalog and validated packs. Existing site cache holds only hash-verified packs.
+    if(configs[cc]){
+     if(pending.has(cc))await pending.get(cc);
+     const a=manifests.get(cc);
+     for(const k of ks){if(a?.months[k])jobs.push(async()=>{try{const v=await pack(cc,k);scanned(cc,"folha",k,v.rows,a.months[k])}catch{mark(cc,"folha",k,"Falha de verificação","Arquivo não validado")}});else mark(cc,"folha",k,a?"Sem competência":"Catálogo indisponível")}
+    }else for(const k of ks)mark(cc,"folha",k,"Não integrada");
+    // Annual public per diem snapshot; mark only closed months explicitly covered.
+    const D=root.MunicipalDiarias;
+    if(D?.configs[cc]){
+     jobs.push(async()=>{try{const b=await checkedBytes("updates/diarias/"+cc+".json"),v=D.validate(b.data,cc),a=v.years[y],hash=await digest(b.raw);for(const k of ks){
+      if(!a||+k.slice(5)>D.closedMonths(a,+y)){mark(cc,"diarias",k,"Sem competência");continue}
+      scanned(cc,"diarias",k,a.rows.filter(r=>D.kind(r)==="Nome informado"),{source:a.source,checkedAt:a.checkedAt,sourceSha256:a.sourceSha256,sha256:hash})
+     }}catch{for(const k of ks)mark(cc,"diarias",k,"Falha de verificação","Catálogo/arquivo não validado")}});
+    }else for(const k of ks)mark(cc,"diarias",k,"Não integrada");
+    try{
+     const r=await checkedBytes("updates/"+cc+"/manifest.json"),a=validateTraceManifest(r.data,cc);
+     for(const k of ks){
+      const meta=a.months[k];if(!meta){mark(cc,"tcesp",k,"Sem competência");continue}
+      jobs.push(async()=>{try{
+       const b=await checkedBytes("updates/"+cc+"/"+meta.file+"?sha="+meta.sha256);
+       if(await digest(b.raw)!==meta.sha256)throw Error("SHA divergente");
+       const v=TCESPData.validate(b.data,+k.slice(0,4),+k.slice(5),meta);
+       scanned(cc,"tcesp",k,v.despesas,{source:officialTC(cc,k),checkedAt:meta.checkedAt||meta.publishedAt,sha256:meta.sha256,sourceSha256:null,publication:"https://transparencia-sp.github.io/updates/"+cc+"/"+meta.file})
+      }catch{mark(cc,"tcesp",k,"Falha de verificação","Arquivo não validado")}})
+     }
+    }catch{for(const k of ks)mark(cc,"tcesp",k,"Catálogo indisponível")}
+   }));
+   if(t!==token)return;
+   for(let i=0;i<jobs.length;i+=3){await Promise.all(jobs.slice(i,i+3).map(fn=>fn()));if(t!==token)return;status.textContent="Verificando arquivos: "+Math.min(i+3,jobs.length)+"/"+jobs.length+"…"}
+   const rows=traceJoin(records),byKey=new Map(metadata.map(x=>[[x.city,x.kind,x.key].join("|"),x])),src=x=>byKey.get([x.city,x.kind,x.key].join("|"));
+   const count=coverage.filter(x=>x.status==="Verificada").length,matched=rows.filter(x=>x.candidate).length;
+   status.textContent=count+"/"+(cs.length*ks.length*3)+" recortes município/fonte/mês verificados · "+rows.length+" registros com o nome informado."+(count<cs.length*ks.length*3?" Cobertura parcial; ausência de retorno não prova ausência de registro.":"");
+   const summary=[];
+   for(const cc of cs)for(const type of Object.keys(traceTypes)){const a=coverage.filter(x=>x.city===cc&&x.kind===type),ok=a.filter(x=>x.status==="Verificada"),hits=rows.filter(x=>x.city===cc&&x.kind===type);summary.push([traceCity(cc),traceTypes[type],ok.length+"/"+ks.length,hits.length,ok.length===ks.length?"Verificada no recorte":[...new Set(a.filter(x=>x.status!=="Verificada").map(x=>x.status))].join(" · ")])}
+   const ch=["Município","Fonte","Meses verificados","Registros nominais","Cobertura"];
+   table(out,ch,summary,"data-trace-coverage");
+   const detail=card(out,"Cobertura competência a competência","data-trace-coverage-detail",false),detailHeads=["Município","Fonte","Competência","Situação","Registros"];
+   const detailRows=coverage.sort((a,b)=>a.city.localeCompare(b.city)||a.kind.localeCompare(b.kind)||b.key.localeCompare(a.key)).map(x=>[traceCity(x.city),traceTypes[x.kind],fmtMonth(x.key),x.status+(x.reason?" — "+x.reason:""),x.status==="Verificada"?x.count:"Não verificado"]);
+   table(detail,detailHeads,detailRows);
+   add(out,"p",matched+" registros com candidato de correspondência por empenho e nome entre diárias e TCESP. "+traceNotes[3],{class:"value-hint"});
+   const heads=["Município","Fonte","Competência","Data informada","Nome informado","Cargo/unidade/órgão","Empenho","Natureza / evento","Proventos ou bruto","Descontos ou anulações","Líquido informado / aritmético","Valor do evento TCESP","Correspondência de empenho"];
+   const cells=x=>[traceCity(x.city),traceTypes[x.kind],fmtMonth(x.key),x.date,x.name,x.unit||"Não informado",x.reference||"—",x.stage,x.kind==="tcesp"?"—":cash(x.gross),x.kind==="tcesp"?"—":cash(x.discount),x.kind==="tcesp"?"—":cash(x.net),x.kind==="tcesp"?cash(x.value):"—",x.candidate?"Nº e nome coincidem":"—"];
+   const buttons=add(out,"div",undefined,{class:"daily-actions"});
+   button(buttons,"CSV integral do rastreio",()=>downloadRows([...heads,"Fonte oficial","Extração UTC","SHA-256 da origem (quando disponível)","SHA-256 do arquivo validado"],rows.map(x=>{const z=src(x);return [...cells(x),z.source,z.checkedAt,z.sourceSha256||"",z.sha256]}))).disabled=!rows.length;
+   const pdfRows=rows.slice(0,150),pdfTables=[
+    reportTable("Cobertura por fonte",ch,summary),
+    reportTable("Cobertura detalhada",detailHeads,detailRows)
+   ];
+   const basis=x=>[traceCity(x.city),fmtMonth(x.key),x.name];
+   if(pdfRows.some(x=>x.kind==="folha"))pdfTables.push(reportTable("Folha mensal normal",["Município","Competência","Nome","Cargo/unidade","Proventos","Descontos","Líquido"],pdfRows.filter(x=>x.kind==="folha").map(x=>[...basis(x),x.unit||"Não informado",cash(x.gross),cash(x.discount),cash(x.net)])));
+   if(pdfRows.some(x=>x.kind==="diarias"))pdfTables.push(reportTable("Diárias municipais",["Município","Data informada","Nome","Empenho","Bruto","Anulações","Líquido aritmético","Nº/nome coincidem?"],pdfRows.filter(x=>x.kind==="diarias").map(x=>[traceCity(x.city),x.date,x.name,x.reference||"—",cash(x.gross),cash(x.discount),cash(x.net),x.candidate?"Sim":"—"])));
+   if(pdfRows.some(x=>x.kind==="tcesp"))pdfTables.push(reportTable("Despesas da Prefeitura — TCESP",["Município","Competência / data","Nome","Empenho","Evento","Valor do evento","Nº/nome coincidem?"],pdfRows.filter(x=>x.kind==="tcesp").map(x=>[traceCity(x.city),fmtMonth(x.key)+" · "+x.date,x.name,x.reference||"—",x.stage,cash(x.value),x.candidate?"Sim":"—"])));
+   button(buttons,"PDF / JSON do rastreio",()=>report("Rastreio nominal — folha, diárias e TCESP",{Nome:q,Municípios:cs.map(traceCity).join(", "),Exercício:y,Meses:ks.map(fmtMonth).join(", "),"Recortes verificados":count+"/"+(cs.length*ks.length*3)},[{label:"Registros nominais",value:fmt(rows.length)},{label:"Registros com referência coincidente",value:fmt(matched)}],pdfTables,metadata,rows.length<=150?rows:undefined,[...traceNotes,...(rows.length>150?["PDF limitado a 150 registros; CSV integral disponível."]:[])]));
+   if(!rows.length){add(out,"p",count?"Nenhuma coincidência nominal encontrada nos recortes verificados.":"Nenhuma fonte pôde ser verificada neste recorte.");return}
+   const filters=add(out,"div",undefined,{class:"daily-filters"}),tl=add(filters,"label","Exibir fonte do rastreio"),ts=add(tl,"select",undefined,{"aria-label":"Exibir fonte do rastreio"});
+   ts.add(new Option("Todas as fontes","all"));for(const [k,v] of Object.entries(traceTypes))ts.add(new Option(v,k));
+   const list=add(out,"div"),pg=add(out,"div",undefined,{class:"daily-actions"});let page=0;
+   const prev=button(pg,"Anterior (rastreio)",()=>{page--;draw()}),counter=add(pg,"span"),next=button(pg,"Próxima (rastreio)",()=>{page++;draw()});
+   function draw(){list.replaceChildren();const chosen=rows.filter(x=>ts.value==="all"||x.kind===ts.value),shown=chosen.slice(page*30,(page+1)*30),tb=table(list,[...heads,"Fonte oficial"],shown.map(x=>[...cells(x),""]),"data-trace-table");
+    [...tb.rows].forEach((tr,i)=>link(tr.cells[heads.length],"Abrir fonte",src(shown[i]).source));counter.textContent=chosen.length?(page*30+1)+"–"+Math.min(chosen.length,(page+1)*30)+" de "+fmt(chosen.length):"Nenhum registro nesta fonte";prev.disabled=page===0;next.disabled=(page+1)*30>=chosen.length}
+   ts.onchange=()=>{page=0;draw()};draw();
+  }
+  const go=button(actions,"Rastrear nome nas fontes",run);
+  name.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();run()}};
+  const explanation=card(d,"Escopo, limitações e contratos públicos","data-trace-method",false);for(const n of traceNotes.slice(2))add(explanation,"p",n);link(explanation,"Consultar licitações e contratos — município atual","?municipio="+city+"#pncp");
+  traceJump=n=>{d.open=true;name.value=n;scope.value="regional";year.value=String(yearNow);month.value="all";invalidate();d.scrollIntoView({block:"start"});name.focus()};
+ }
+
  let regionalElement=null,regionalSignature="",regionalJump=null;
  function regionalBox(p){
   const signature=Object.keys(configs).map(cc=>cc+":"+(manifests.has(cc)?"ok":mErrors.has(cc)?"error":"pending")).join("|");
@@ -275,7 +425,7 @@ api.mount=function(){
    if(!hits.length){add(result,"p","Nenhum registro encontrado no recorte verificado.");return}
    const list=add(result,"div"),pg=add(result,"div",undefined,{class:"daily-actions"});let n=0;const pageSize=50;
    const prev=button(pg,"Anterior (região)",()=>{n--;draw()}),counter=add(pg,"span"),next=button(pg,"Próxima (região)",()=>{n++;draw()});
-   function draw(){list.replaceChildren();const shown=hits.slice(n*pageSize,(n+1)*pageSize),tb=table(list,[...heads,"Fonte"],shown.map(x=>[...cells(x),""]),"data-regional-table");[...tb.rows].forEach((tr,i)=>link(tr.cells[heads.length],"JSON oficial",byKey.get(shown[i].city+"|"+shown[i].key).source));counter.textContent=(n*pageSize+1)+"–"+Math.min(hits.length,(n+1)*pageSize)+" de "+fmt(hits.length);prev.disabled=n===0;next.disabled=(n+1)*pageSize>=hits.length}draw()
+   function draw(){list.replaceChildren();const shown=hits.slice(n*pageSize,(n+1)*pageSize),tb=table(list,[...heads,"Fonte","Rastreio"],shown.map(x=>[...cells(x),"",""]),"data-regional-table");[...tb.rows].forEach((tr,i)=>{link(tr.cells[heads.length],"JSON oficial",byKey.get(shown[i].city+"|"+shown[i].key).source);if(traceName(shown[i].row[0]))button(tr.cells[heads.length+1],"Rastrear nome",()=>traceJump?.(shown[i].row[0]))});counter.textContent=(n*pageSize+1)+"–"+Math.min(hits.length,(n+1)*pageSize)+" de "+fmt(hits.length);prev.disabled=n===0;next.disabled=(n+1)*pageSize>=hits.length}draw()
   }
   for(const e of [scope,period,name,mode,lo,hi])e.addEventListener("input",()=>{token++;result.replaceChildren();add(result,"p","Filtros alterados. Execute a pesquisa para atualizar o recorte.",{role:"status"})});
   const searchButton=button(actions,"Pesquisar na região",()=>run(false));button(actions,"Cruzar nomes no mesmo mês",()=>run(true));
@@ -285,7 +435,7 @@ api.mount=function(){
  function paint(){
   if(tab!=="folha")return;profileToken++;current=null;host.replaceChildren();const p=add(host,"section",undefined,{class:"card audit-section daily-audit","data-folha-official":""});add(p,"h2","Folha de pagamento municipal");
   Object.keys(configs).forEach(loadManifest);
-  regionalBox(p);
+  traceBox(p);regionalBox(p);
   if(!c){add(p,"p","Integração local ainda não configurada para "+CITY.nome+". A pesquisa regional acima continua disponível; não representa a folha deste município.");return}
   add(p,"p","Prefeitura · folha mensal normal · filtros próprios, independentes do TCESP. Não representa folha de todos os poderes.");const src=add(p,"p");link(src,"Documentação oficial dos dados abertos",doc(city));
   const a=manifests.get(city),b=manifests.get(peer);if(!a){add(p,"p",mErrors.has(city)?"Base municipal indisponível: "+mErrors.get(city):"Carregando catálogo de competências…",{role:"status"});if(mErrors.has(city))button(p,"Tentar novamente",()=>{mErrors.delete(city);paint()});return}
@@ -320,6 +470,7 @@ api.mount=function(){
   }
   draw()
  }
+ api.openTrace=name=>{if(!traceName(name))return;selectTab("folha");traceJump?.(name)};
  const old=render;render=function(){old.apply(this,arguments);if(tab==="folha")paint()};
  const beforeCSV=document.getElementById("csvBtn").onclick,beforeReport=document.getElementById("reportBtn").onclick;
  document.getElementById("csvBtn").onclick=function(e){if(tab==="folha")return exportCurrent();return beforeCSV?.call(this,e)};
