@@ -6,6 +6,9 @@ on:
       - 'app.js'
       - 'diarias.js'
       - 'folha.js'
+      - 'ciclo.js'
+      - 'scripts/update-ciclo.py'
+      - 'scripts/ciclo.test.cjs'
       - 'updates/folha/**'
       - 'scripts/update-folha.py'
       - 'scripts/folha.test.cjs'
@@ -60,6 +63,9 @@ jobs:
           node --check app.js
           node --check diarias.js
           node --check folha.js
+          node --check ciclo.js
+          node --test scripts/ciclo.test.cjs
+          python3 scripts/update-ciclo.py --self-test
           node --test scripts/folha.test.cjs
           python3 scripts/update-folha.py --self-test
           python3 scripts/update-folha.py --verify
@@ -157,6 +163,14 @@ jobs:
         if: always()
         run: |
           echo "- Diárias municipais: ${{ steps.diarias.outcome }} (última base válida preservada)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Atualizar trilha contratual municipal (lote limitado)
+        id: ciclo
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 scripts/update-ciclo.py --backfill
+      - name: Registrar situação da trilha contratual
+        if: always()
+        run: echo "- Trilha contratual municipal: ${{ steps.ciclo.outcome }}" >> "$GITHUB_STEP_SUMMARY"
       - name: Gerar cadastro de fornecedores para busca por nome
         run: node scripts/build-supplier-index.cjs
       - name: Atualizar fotografias estaduais de fornecedores TCESP (lote limitado)
@@ -171,7 +185,7 @@ jobs:
       - name: Preparar publicação (limite de 1 GB)
         run: |
           mkdir -p /tmp/painel-publico
-          cp index.html app.js diarias.js folha.js data-core.js report-pdf.js municipios.js seed-data.js style.css sw.js icon.svg manifest.webmanifest /tmp/painel-publico/
+          cp index.html app.js diarias.js folha.js ciclo.js data-core.js report-pdf.js municipios.js seed-data.js style.css sw.js icon.svg manifest.webmanifest /tmp/painel-publico/
           cp -r updates /tmp/painel-publico/
           test "$(du -sb /tmp/painel-publico | cut -f1)" -lt 1000000000
       - name: Persistir bases validadas

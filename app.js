@@ -1,5 +1,5 @@
 const MONTHS=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"],$=s=>document.querySelector(s);
-const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.21.0-central";
+const CITY=window.TCESP_CITY,OWNER="transparencia-sp",APP_VERSION="v1.22.0-central";
 if(!CITY)throw Error("Município não configurado.");
 const DATA_BASE=`https://raw.githubusercontent.com/${OWNER}/${CITY.repo}/main/`;
 const DBN=`tcesp-central-${CITY.id}-v2`,STORE="dados",KEY="base";
@@ -441,6 +441,7 @@ function audit(){
   const rows=integrityRows.map(z=>`<tr><td>${esc(z.org)}</td><td><button type="button" class="audit-link" data-open-commitment="${esc(z.emp)}">${esc(z.emp)}</button></td><td><button class="audit-link" type="button" data-dossier-key="${esc(z.id)}">${esc(z.name)}</button></td><td>${esc(z.firstEmp||"—")}</td><td>${esc(z.firstLiq||"—")}</td><td>${esc(z.firstPaid||"—")}</td><td>${brl(z.net/100)}</td><td>${brl(z.liq/100)}</td><td>${brl(z.paid/100)}</td><td>${esc(z.flags.join(" · "))}</td></tr>`).join("");
   $("#auditSec").insertAdjacentHTML("beforeend",`<section class="card audit-section"><h3>Ciclo da despesa — cotejo cronológico e financeiro</h3><p>${chronological.length} agrupamento(s) para conferência; exibidos até 100. Agrupamento pelo exercício, órgão, empenho e identificador do credor. Datas são as registradas na fonte, não a data de apresentação de documentos. Ausência de liquidação na base consultada não comprova ausência de liquidação real; saldos de outros exercícios, estornos, lacunas e correções podem explicar diferenças.</p><div class="audit-tablewrap"><table><thead><tr><th>Órgão</th><th>Empenho</th><th>Credor</th><th>Primeiro empenho positivo datado</th><th>Primeira liquidação positiva datada</th><th>Primeiro pagamento positivo datado</th><th>Empenho líquido</th><th>Liquidado</th><th>Pago</th><th>Sinal documental</th></tr></thead><tbody>${rows}</tbody></table></div>${!chronological.length?"<p>Nenhum sinal identificado no recorte carregado.</p>":""}<p>Verifique a nota de empenho, documentos da liquidação, ordem de pagamento e, se aplicável, restos a pagar.</p></section>`);
   $("#auditSec").querySelectorAll("[data-dossier-key]").forEach(b=>b.addEventListener("click",()=>showPaymentDetails(b.dataset.dossierKey)));
+  if(CITY.id==="mendonca"){const b=document.createElement("button");b.type="button";b.textContent="Abrir trilha contratual municipal";b.onclick=()=>window.MunicipalCiclo?.open("",y);document.querySelector("#auditSec .audit-hero").append(b)}
   mountCommitmentViewer(y,org,d);
   mountDailyAudit(y,org,d);
   $("#auditSec").querySelectorAll("[data-open-commitment]").forEach(b=>b.onclick=()=>openCommitment(b.dataset.openCommitment));
