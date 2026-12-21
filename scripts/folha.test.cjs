@@ -7,3 +7,24 @@ test("manifesto confirma escopo, referência, centavos e totais",()=>{const m={s
 test("comparação considera apenas meses em comum",()=>{const a={months:{"2026-01":meta,"2026-11":meta,"2025-11":meta}},b={months:{"2026-11":meta,"2026-10":meta}};assert.deepEqual(F.compare(a,b,"2026").keys,["2026-11"]);assert.deepEqual(F.compare(a,b,"2025").keys,[])});
 test("faixa de valores em centavos com formato brasileiro",()=>{assert.equal(F.amount("500.000,00"),50000000);assert.equal(F.amount("1500,50"),150050);assert.equal(F.amount(""),null);assert(Number.isNaN(F.amount("1e4")))});
 test("arquivos reais de folha mantêm integridade e esquema",()=>{for(const c of Object.keys(F.configs)){const dir="updates/folha/"+c+"/";if(!fs.existsSync(dir+"manifest.json"))continue;const a=F.validateManifest(JSON.parse(fs.readFileSync(dir+"manifest.json")),c);for(const [k,m] of Object.entries(a.months)){const buf=fs.readFileSync(dir+m.file);assert.equal(crypto.createHash("sha256").update(buf).digest("hex"),m.sha256);F.validatePack(JSON.parse(buf),c,k,m)}}});
+const row=(name,gross,role="CARGO")=>[name,gross,0,gross,role,"",40];
+test("variações: pares unívocos, competência consecutiva, mínimos e exclusões",()=>{
+ const a=[row("Á TESTE",100000),row("B",300000),row("B",1000),row("C",0),row("D",500000),row("E",100000),row("G",100000)];
+ const b=[row("A TESTE",250000),row("B",400000),row("C",200000),row("D",300000),row("E",120000),row("F",500000),row("G",100000)];
+ const v=F.variations(a,b);assert.deepEqual(v.out.map(x=>[x.name,x.delta]),[["D",-200000],["A TESTE",150000]]);
+ assert.deepEqual(v.skipped,{absent:1,ambiguous:1,incomplete:1,eligible:4});
+ assert.equal(F.variations(a,b,0,0).out.length,3);assert.equal(F.previousKey("2026-01"),"2025-12");assert.equal(F.previousKey("2026-11"),"2026-10");
+});
+test("coincidências nominais: positivas em ambos os municípios, sem somar vínculos",()=>{
+ const x=F.crossNames([row("Á NOME",100000),row("A NOME",200000),row("SEM",0),row("OUTRO",300000)],[row("a nome",300000),row("SEM",100000),row("OUTRO",null)]);
+ assert.equal(x.length,1);assert.equal(x[0].name,"A NOME");assert.equal(x[0].a.length,2);assert.equal(x[0].b.length,1);assert.equal(x[0].countA,2)
+});
+test("distribuição preserva registros positivos, limites de faixa e ausência",()=>{
+ const d=F.payDistribution([row("A",200000),row("B",400000),row("C",800000),row("D",1500000),row("E",1600000),row("F",0),row("G",null)]);
+ assert.equal(d.n,5);assert.equal(d.median,800000);assert.equal(d.p90,1600000);assert.deepEqual(d.buckets.map(b=>b.count),[1,1,1,1,1]);assert.equal(d.roles[0].count,5);
+ assert.equal(F.payDistribution([]).median,null)
+});
+test("comparação interanual não imputa meses ausentes",()=>{
+ const m={months:{"2026-01":meta,"2026-02":meta,"2025-02":meta,"2025-03":meta,"2024-01":meta}};
+ assert.deepEqual(F.yearComparison(m,2026).map(x=>[x.previous,x.key]),[["2025-02","2026-02"]]);assert.deepEqual(F.yearComparison(m,2025),[])
+});
