@@ -35,8 +35,20 @@ state_catalog={"schema":1,"entries":{fixed_id+"|2026":{"id":fixed_id,"year":2026
 buyer_id="11222333000181"
 def pncp_row(i,supplier):
  return {"numeroControlePNCP":buyer_id+"-2-"+str(i)+"/2026","orgaoEntidade":{"cnpj":buyer_id,"razaoSocial":"ÓRGÃO EXTERNO TESTE"},"dataPublicacaoPncp":"2026-01-02T00:00:00","tipoPessoaFornecedor":"PJ","niFornecedor":supplier,"nomeRazaoSocialFornecedor":"EMPRESA TESTE","objetoContrato":"CONTRATO TESTE","valorGlobal":1234,"unidadeOrgao":{"nomeMunicipio":"Curitiba","ufSigla":"PR"}}
+ciclo_source="https://transparencia.mendonca.sp.gov.br/transparencia/VersaoJson/"
+ciclo_con=ciclo_source+"LicitacoesEContratos/?ConectarExercicio=2026&Listagem=Contratos&Empresa=1&Ano=2026&MostraDadosConsolidado=False&ContratosApenasPublicados=False"
+ciclo_det=ciclo_source+"Despesas/?ConectarExercicio=2026&Listagem=DetalhesEmpenhoPorNumeroEmpenho&Empresa=1&intNumeroEmpenho=1&strTipoEmpenho=OR&MostrarFornecedor=True"
+ciclo_gen=ciclo_source+"Despesas/?ConectarExercicio=2026&Listagem=DespesasGerais&Empresa=1&Ano=2026&DiaInicioPeriodo=01&MesInicialPeriodo=01&DiaFinalPeriodo=31&MesFinalPeriodo=12&MostrarFornecedor=True&MostraDadosConsolidado=False&UFParaFiltroCOVID=&MostrarCNPJFornecedor=True&ApenasIDEmpenho=False"
+ciclo_time="2026-12-21T00:00:00Z"
+ciclo_c={"code":"0001/26","contractYear":2026,"cnpj":fixed_id,"name":"NOROMIX TESTE","number":"0001/26","process":"001/26","modality":"Pregão","object":"PAVIMENTAÇÃO TESTE","signed":"2026-01-01","published":"","start":"","originalEnd":"","end":"","cancelled":"","closed":"","amounts":[10000,500,0,8000,0,7000,2500,3500]}
+ciclo_d={"number":"1","type":"OR","cnpj":fixed_id,"date":"2026-01-02","code":"0001/26","reference":"0001/26","term":"","aditId":"","process":"","amount":8000,"unit":"OBRAS","nature":"SERVIÇOS","source":ciclo_det,"sourceSha256":"a"*64,"checkedAt":ciclo_time}
+ciclo_pack={"schema":1,"city":"mendonca","entity":"1","year":2026,"source":ciclo_con,"sourceSha256":"a"*64,"checkedAt":ciclo_time,"sourceCount":1,"excluded":0,"contracts":[ciclo_c],"details":[ciclo_d],"scan":{"source":ciclo_gen,"sourceSha256":"a"*64,"checkedAt":ciclo_time,"sourceCount":2,"candidates":1,"attempted":1,"failed":0}}
+ciclo_bytes=json.dumps(ciclo_pack,ensure_ascii=False,separators=(",",":")).encode()
+ciclo_manifest={"schema":1,"city":"mendonca","entity":"1","years":{"2026":{"file":"2026.json","sha256":hashlib.sha256(ciclo_bytes).hexdigest(),"count":1,"details":1,"checkedAt":ciclo_time}},"failures":{}}
 def route(r):
  url=r.request.url
+ if "/updates/ciclo/mendonca/manifest.json" in url:r.fulfill(json=ciclo_manifest);return
+ if "/updates/ciclo/mendonca/2026.json" in url:r.fulfill(content_type="application/json",body=ciclo_bytes);return
  if "raw.githubusercontent.com" in url and "data-" in url:
   y=int(re.search(r"data-(\d{4})\.js",url).group(1));r.fulfill(status=200,headers={"Access-Control-Allow-Origin":"*"},content_type="text/javascript",body=f"window.TCESP_ANNUAL_DATA[{y}]="+json.dumps(records(y,1))+";");return
  if "/updates/pncp/mendonca.json" in url or "/updates/compras-pncp/mendonca.json" in url:
@@ -503,6 +515,33 @@ def run(browser,mobile=False):
  with page.expect_download() as dl:page.get_by_role("button",name="CSV integral do monitor",exact=True).click()
  assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==5
  page.unroute(monitor_path,monitor_route);page.unroute(daily_path,monitor_daily)
+ choose(page,"pncp",mobile)
+ page.get_by_label("Exercício da trilha contratual").select_option("2026")
+ page.locator("[data-ciclo-run]").click()
+ page.locator("[data-ciclo-results] tbody tr").wait_for()
+ assert "1 de 1 contratos PJ" in page.locator("[data-ciclo-status]").inner_text()
+ page.get_by_label("Pesquisar contratos municipais").fill("PAVIMENTAÇÃO")
+ page.locator("[data-ciclo-results] button").click()
+ assert page.locator("[data-ciclo-links] tbody tr").count()==1
+ assert "R$" in page.locator("[data-ciclo-contract]").inner_text()
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV integral dos contratos").click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
+ # Positive original commitment with exact date and signed payments; use separate verified fixture.
+ rec=records(2026,1); rec["despesas"].append({**rec["despesas"][1],"evento":"Empenhado","valor":80})
+ rb=json.dumps(rec,ensure_ascii=False,separators=(",",":")).encode(); mm=manifest("mendonca")
+ mm["months"]["2026-01"].update(sha256=hashlib.sha256(rb).hexdigest(),despesas={"count":len(rec["despesas"]),"totalCents":sum(round(x["valor"]*100) for x in rec["despesas"])})
+ mpatt="**/updates/mendonca/manifest.json";ppatt="**/updates/mendonca/2026-01.json?sha=*"
+ page.route(mpatt,lambda r:r.fulfill(json=mm)); page.route(ppatt,lambda r:r.fulfill(body=rb,content_type="application/json"))
+ page.locator("[data-ciclo-tce-run]").click();page.locator("[data-ciclo-tce] tbody tr").wait_for()
+ assert "1/1 vínculos conciliáveis" in page.locator("[data-ciclo-tce-status]").inner_text()
+ assert "Conferido" in page.locator("[data-ciclo-tce]").inner_text()
+ with page.expect_popup() as wp:page.locator("[data-ciclo-report]").click()
+ cp=wp.value;cp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with cp.expect_download() as dw:cp.get_by_role("button",name="Baixar anexo JSON").click()
+ cm=json.loads(Path(dw.value.path()).read_text());assert cm["evidence"]["tcesp"]["results"][0]["group"]["paid"]==1000
+ with cp.expect_download() as dw:cp.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ cp.close();page.unroute(mpatt);page.unroute(ppatt)
  for t in ["receitas","gastos","diarias","folha","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
