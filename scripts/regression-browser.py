@@ -42,11 +42,12 @@ def route(r):
  if "/updates/pncp/mendonca.json" in url or "/updates/compras-pncp/mendonca.json" in url:
   r.fulfill(json={"schema":1,"source":"compras" if "/compras-pncp/" in url else "pncp","city":"mendonca","code":"3529500","orgs":{"10558895000138":"MUNICIPIO TESTE"},"partitions":{"editais|3529500:6|2026-10-01":{"kind":"editais","selector":"3529500:6","start":"2026-10-01","end":"2026-12-20","extractedAt":"2026-12-20T00:00:00Z","count":1,"rows":[{"numeroControlePNCP":"10558895000138-1-1/2026","orgaoEntidade":{"cnpj":"10558895000138","razaoSocial":"MUNICIPIO TESTE","esferaId":"M"},"unidadeOrgao":{"codigoIbge":"3529500"},"modalidadeId":6,"dataPublicacaoPncp":"2026-12-15","objetoCompra":"EDITAL SINTÉTICO","valorTotalEstimado":123}]}}, "failures":{}});return
  if "/updates/folha/" in url:
-  city="mendonca" if "/mendonca/" in url else "jose-bonifacio"
-  entity="1" if city=="mendonca" else "2"
-  base_url="https://transparencia.mendonca.sp.gov.br/transparencia" if city=="mendonca" else "https://transparencia.josebonifacio.sp.gov.br"
+  city="mendonca" if "/mendonca/" in url else "sales" if "/sales/" in url else "jose-bonifacio"
+  entity="2" if city=="jose-bonifacio" else "1"
+  base_url={"mendonca":"https://transparencia.mendonca.sp.gov.br/transparencia","jose-bonifacio":"https://transparencia.josebonifacio.sp.gov.br","sales":"https://transparencia.sales.sp.gov.br/transparencia"}[city]
   months={}
   for key,label in [("2026-10","Outubro"),("2026-11","Novembro")]:
+   if city=="sales" and key=="2026-10":continue
    mon=key[5:];src=base_url+"/VersaoJson/Pessoal/?ConectarExercicio=2026&Listagem=Servidores&Empresa="+entity+"&Ano=2026&MesFinalPeriodo="+mon
    rows=[["NOROMIX TESTE",100000,20000,80000,"CARGO TESTE","UNIDADE TESTE",40],["NOROMIX TESTE",None,None,0,"","",None],["PESSOA TESTE",200000 if key=="2026-11" else 100000,50000,150000 if key=="2026-11" else 50000,"CARGO TESTE","UNIDADE TESTE",40]] if city=="mendonca" else [["PESSOA TESTE",200000,50000,150000,"CARGO TESTE","UNIDADE TESTE",40]]
    pack_={"schema":1,"city":city,"entity":entity,"key":key,"source":src,"sourceSha256":"a"*64,"checkedAt":"2026-12-21T00:00:00Z","captureMethod":"api-http","reference":"Folha Mensal - "+label,"rows":rows}
@@ -376,6 +377,37 @@ def run(browser,mobile=False):
  page.locator("[data-folha-profile]").wait_for(timeout=15000)
  assert page.locator("[data-folha-profile] tbody tr").count()==4
  page.get_by_text("Diárias municipais — coincidência por nome",exact=True).wait_for()
+ page.get_by_role("button",name="Pesquisar este nome na região",exact=True).click()
+ page.locator("[data-regional-table]").wait_for()
+ assert page.locator("[data-regional-table] tbody tr").count()==4
+ assert page.get_by_label("Período da pesquisa regional").input_value()=="all"
+ page.get_by_label("Período da pesquisa regional").select_option("2026-11")
+ page.get_by_label("Nome na região").fill("PESSOA TESTE")
+ page.get_by_role("button",name="Pesquisar na região",exact=True).click()
+ page.locator("[data-regional-table]").wait_for()
+ assert page.locator("[data-regional-table] tbody tr").count()==3
+ assert "Sales" in page.locator("[data-regional-table]").inner_text()
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV regional integral").click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==4
+ with page.expect_popup() as wp:page.get_by_role("button",name="PDF / JSON regional").click()
+ rp=wp.value;rp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with rp.expect_download() as dw:rp.get_by_role("button",name="Baixar anexo JSON").click()
+ ev=json.loads(Path(dw.value.path()).read_text())["evidence"]
+ assert len(ev["rows"])==3 and set(x["city"] for x in ev["rows"])=={"mendonca","jose-bonifacio","sales"}
+ with rp.expect_download() as dw:rp.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ rp.close()
+ page.get_by_label("Período da pesquisa regional").select_option("all")
+ page.get_by_role("button",name="Cruzar nomes no mesmo mês",exact=True).click()
+ page.locator("[data-regional-table]").wait_for()
+ assert page.locator("[data-regional-table] tbody tr").count()==5
+ assert page.locator("[data-regional-coverage]").inner_text().find("1/2")>=0
+ page.get_by_label("Nome na região").fill("")
+ page.get_by_label("Proventos regionais mínimos (R$)").fill("2000")
+ page.get_by_role("button",name="Pesquisar na região",exact=True).click()
+ page.locator("[data-regional-table]").wait_for()
+ assert page.locator("[data-regional-table] tbody tr").count()==4
+ page.locator("[data-folha-regional] > summary").click()
  with page.expect_popup() as wp:page.locator("#reportBtn").click()
  fp=wp.value;fp.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
  with fp.expect_download() as dw:fp.get_by_role("button",name="Baixar anexo JSON").click()
@@ -387,6 +419,10 @@ def run(browser,mobile=False):
  page.get_by_label("Competência da folha",exact=True).select_option("2026-10")
  page.locator("[data-folha-table]").wait_for(timeout=15000)
  assert "Outubro/2026" in page.locator("[data-folha-official]").inner_text()
+ page.get_by_label("Município para comparar folha").select_option("sales")
+ page.locator("[data-folha-compare-table]").wait_for()
+ assert page.locator("[data-folha-compare-table] tbody tr").count()==1
+ assert "Sales" in page.locator("[data-folha-compare-table]").inner_text()
  for t in ["receitas","gastos","diarias","folha","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")

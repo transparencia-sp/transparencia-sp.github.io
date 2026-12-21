@@ -1,9 +1,9 @@
 /* Monthly official public payroll. Independent scope; no identity inference. */
 (function(root){
 "use strict";
-const configs={mendonca:{base:"https://transparencia.mendonca.sp.gov.br/transparencia",entity:"1",name:"Mendonça"},"jose-bonifacio":{base:"https://transparencia.josebonifacio.sp.gov.br",entity:"2",name:"José Bonifácio"}};
+const configs={mendonca:{base:"https://transparencia.mendonca.sp.gov.br/transparencia",entity:"1",name:"Mendonça"},"jose-bonifacio":{base:"https://transparencia.josebonifacio.sp.gov.br",entity:"2",name:"José Bonifácio"},sales:{base:"https://transparencia.sales.sp.gov.br/transparencia",entity:"1",name:"Sales"}};
 const months=["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
-const officials={mendonca:"https://transparencia.mendonca.sp.gov.br/transparencia/?AcessoIndividual=LnkServidores","jose-bonifacio":"https://transparencia.josebonifacio.sp.gov.br/Default.aspx"};
+const officials={mendonca:"https://transparencia.mendonca.sp.gov.br/transparencia/?AcessoIndividual=LnkServidores","jose-bonifacio":"https://transparencia.josebonifacio.sp.gov.br/Default.aspx",sales:"https://transparencia.sales.sp.gov.br/transparencia/?AcessoIndividual=LnkServidores"};
 const keyOK=k=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k);
 const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLocaleUpperCase("pt-BR");
 const fmtMonth=k=>months[+k.slice(5,7)]+"/"+k.slice(0,4);
@@ -49,6 +49,27 @@ function crossNames(a,b){
  }
  return results.sort((x,y)=>x.name.localeCompare(y.name,"pt-BR"))
 }
+// Regional results retain every source row; they never consolidate identities.
+function regionalSearch(snapshots,query,lo=null,hi=null,exact=false){
+ const q=norm(query),out=[];
+ for(const {city,key,rows} of snapshots)for(const row of rows){
+  const name=norm(row[0]);
+  if(q&&(exact?name!==q:!name.includes(q)))continue;
+  if(lo!==null&&(row[1]===null||row[1]<lo)||hi!==null&&(row[1]===null||row[1]>hi))continue;
+  out.push({city,key,row})
+ }
+ return out.sort((a,b)=>b.key.localeCompare(a.key)||a.row[0].localeCompare(b.row[0],"pt-BR")||a.city.localeCompare(b.city))
+}
+function regionalCross(snapshots){
+ const grouped=new Map();
+ for(const {city,key,rows} of snapshots)for(const row of rows){
+  if(!(row[1]>0))continue;
+  const name=norm(row[0]),id=key+"|"+name;
+  if(!grouped.has(id))grouped.set(id,{key,name,hits:[],cities:new Set()});
+  const g=grouped.get(id);g.hits.push({city,key,row});g.cities.add(city)
+ }
+ return [...grouped.values()].filter(g=>g.cities.size>1).sort((a,b)=>b.key.localeCompare(a.key)||a.name.localeCompare(b.name,"pt-BR"))
+}
 function payDistribution(rows){
  const values=rows.filter(r=>r[1]>0).map(r=>r[1]).sort((a,b)=>a-b),n=values.length;
  const percentile=p=>n?values[Math.max(0,Math.ceil(n*p)-1)]:null;
@@ -61,11 +82,11 @@ function yearComparison(manifest,y){
  const a=manifest?.months||{},keys=Object.keys(a).filter(k=>k.startsWith(y+"-")&&a[(+y-1)+k.slice(4)]).sort();
  return keys.map(k=>({key:k,previous:(+y-1)+k.slice(4),a:a[(+y-1)+k.slice(4)],b:a[k]}))
 }
-const api={configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison};
+const api={configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison,regionalSearch,regionalCross};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 root.MunicipalFolha=api;
 api.mount=function(){
- const host=document.getElementById("folhaSec");if(!host||!root.TCESP_CITY)return;const city=CITY.id,c=configs[city],peer=Object.keys(configs).find(k=>k!==city);
+ const host=document.getElementById("folhaSec");if(!host||!root.TCESP_CITY)return;const city=CITY.id,c=configs[city];let peer=Object.keys(configs).find(k=>k!==city);
  const notes=["Fonte municipal Servidores — folha mensal normal do Executivo (entidade indicada na requisição). A resposta não contém código de entidade para confirmação independente.","Registros da folha não equivalem a servidores únicos, vínculos ativos ou pagamentos bancários. Nomes iguais podem ser homônimos ou múltiplos vínculos.","Proventos, descontos agregados e líquido são os campos publicados, não uma reconstrução contábil de despesa de pessoal; não incluem necessariamente 13º, férias ou folhas extras. Valores ausentes permanecem ausentes, inclusive no total.","Nenhum CPF, matrícula, identificador interno, dado bancário, detalhe de desconto ou data pessoal de admissão/desligamento é republicado. Cargo, subdivisão funcional e jornada só aparecem quando a fonte informa.","Coincidências nominais com diárias são pistas documentais; não confirmam identidade, não são somadas à folha e podem já estar nela incluídas."];
  const add=(p,t,text,attrs={})=>{const e=document.createElement(t);if(text!==undefined)e.textContent=String(text);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);p.append(e);return e},button=(p,label,fn)=>{const b=add(p,"button",label,{type:"button"});b.onclick=fn;return b},link=(p,label,url)=>add(p,"a",label,{href:url,target:"_blank",rel:"noopener noreferrer"}),cash=v=>v===null?"Não informado":brl(v/100),fmt=n=>Number(n).toLocaleString("pt-BR"),date=s=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}),doc=cc=>configs[cc].base+"/versaoJson/DadosAbertos/";
  const table=(p,heads,rows,attr)=>{const wrap=add(p,"div",undefined,{class:"audit-tablewrap"}),t=add(wrap,"table",undefined,{class:"audit-table",...(attr?{[attr]:""}:{})}),h=add(add(t,"thead"),"tr");heads.forEach(v=>add(h,"th",v));const body=add(t,"tbody");for(const row of rows){const tr=add(body,"tr");row.forEach(v=>add(tr,"td",v))}return body};
@@ -90,18 +111,19 @@ api.mount=function(){
  function reportCurrent(){if(!current){alert("Aguarde a competência.");return}const {rows,meta,k}=current,s=stats(rows),limit=500,listed=rows.length<=limit,tableData=listed?[reportTable("Registros do recorte",rowHeads,rows.map(rowCells))]:[reportTable("Resumo do recorte",["Indicador","Valor"],[["Registros",s.count],["Nomes distintos",s.names],["Proventos informados",observed(s,"gross",0)],["Descontos informados",observed(s,"discount",1)],["Líquido informado",observed(s,"net",2)],["Linhas com dados monetários ausentes",s.missing.join(" / ")]])];report("Folha mensal — "+fmtMonth(k),{Competência:fmtMonth(k),Entidade:"Prefeitura (fonte municipal)",Pesquisa:search||"Todas",Cargo:role||"Todos",Subdivisão:unit||"Todas","Nome exato":exact||"Todos","Faixa":(min||"sem mínimo")+" – "+(max||"sem máximo"),Campo:field,"Registros no recorte":rows.length},[{label:"Proventos informados",value:cash(s.gross)},{label:"Líquido informado",value:cash(s.net)}],tableData,[{key:k,...meta}],listed?rows:undefined,listed?[]:["PDF sintético: recorte superior a 500 linhas; use CSV para exportar os registros integrais."]) }
  function exportCurrent(){if(!current){alert("Aguarde a competência.");return}const {rows,k,meta}=current;downloadRows(["Competência",...rowHeads,"Fonte","Extração UTC","SHA-256 da origem","SHA-256 do arquivo"],rows.map(r=>[k,...rowCells(r),meta.source,meta.checkedAt,meta.sourceSha256,meta.sha256]))}
  function coverageBox(p,a,b){
+  const catalog=[...manifests.entries()];
   const d=card(p,"Cobertura histórica e exercícios comparáveis","data-folha-coverage",false);
   add(d,"p","Competências fechadas de 2024 em diante. Falha de consulta não significa ausência de folha. Uma competência preservada pode ter falhado na atualização mais recente.");
   const nowSP=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit"}).formatToParts(new Date()),year=+nowSP.find(x=>x.type==="year").value,month=+nowSP.find(x=>x.type==="month").value;
-  const years=[...new Set([year,year-1,year-2,...Object.keys(a.months).map(k=>+k.slice(0,4)),...Object.keys(b?.months||{}).map(k=>+k.slice(0,4))])].sort((x,y)=>y-x);
+  const years=[...new Set([year,year-1,year-2,...catalog.flatMap(([,m])=>Object.keys(m.months).map(k=>+k.slice(0,4)))])].sort((x,y)=>y-x);
   const rows=[];
-  for(const y of years)for(const [cc,manifest] of [[city,a],[peer,b]]){
+  for(const y of years)for(const [cc,manifest] of catalog){
    if(!manifest)continue;const expected=Array.from({length:y===year?month-1:12},(_,i)=>y+"-"+String(i+1).padStart(2,"0"));
    if(!expected.length)continue;const ok=expected.filter(k=>manifest.months[k]),fail=expected.filter(k=>!manifest.months[k]&&manifest.failures?.[k]),other=expected.filter(k=>!manifest.months[k]&&!manifest.failures?.[k]);
    rows.push([configs[cc].name,y,ok.length+"/"+expected.length,ok.map(k=>k.slice(5)).join(", ")||"—",fail.map(k=>k.slice(5)).join(", ")||"—",other.map(k=>k.slice(5)).join(", ")||"—"])
   }
   table(d,["Município","Exercício","Verificadas","Meses disponíveis","Falha sem base","Pendentes"],rows,"data-folha-coverage-table");
-  const failures=[[city,a],[peer,b]].flatMap(([cc,m])=>Object.entries(m?.failures||{}).filter(([k])=>keyOK(k)).map(([k,f])=>[configs[cc].name,fmtMonth(k),m.months[k]?"Base preservada":"Sem base validada",date(f.checkedAt),f.reason||"Falha não especificada"]));
+  const failures=catalog.flatMap(([cc,m])=>Object.entries(m?.failures||{}).filter(([k])=>keyOK(k)).map(([k,f])=>[configs[cc].name,fmtMonth(k),m.months[k]?"Base preservada":"Sem base validada",date(f.checkedAt),f.reason||"Falha não especificada"]));
   if(failures.length){const fd=card(d,"Tentativas registradas ("+failures.length+")","data-folha-failures",false);table(fd,["Município","Competência","Situação","Última tentativa","Resultado"],failures)}
   const comparisons=yearComparison(a,key.slice(0,4));add(d,"h4","Mesmo mês do exercício anterior");
   if(!comparisons.length){add(d,"p","Nenhum mês em comum com o ano anterior disponível nesta base.");return}
@@ -171,6 +193,8 @@ api.mount=function(){
   add(d,"p","Totais dos campos informados, sem imputação de valores ausentes. Competências não publicadas não são zero; não somar como despesa total de pessoal.");
   const tb=table(d,["Competência","Registros","Nomes distintos","Proventos","Descontos","Líquido","Campos ausentes (P/D/L)","Abrir"],series.map(([k,m])=>[fmtMonth(k),fmt(m.count),fmt(m.names),cash(m.gross),cash(m.discount),cash(m.net),m.missing.join(" / "),""]),"data-folha-series");[...tb.rows].forEach((tr,i)=>button(tr.cells[7],"Abrir",()=>{key=series[i][0];page=0;role=unit="";paint()}));
   const ce=card(p,"Comparação entre municípios — competências comuns","data-folha-compare",true);
+  const pl=add(ce,"label","Comparar com "),ps=add(pl,"select",undefined,{"aria-label":"Município para comparar folha"});
+  Object.entries(configs).filter(([cc])=>cc!==city).forEach(([cc,z])=>ps.add(new Option(z.name,cc)));ps.value=peer;ps.onchange=()=>{peer=ps.value;paint()};
   if(!b){add(ce,"p",mErrors.has(peer)?"Base do outro município indisponível.":"Carregando cobertura do outro município…");return}
   const comp=compare(a,b,year);add(ce,"p",comp.keys.length?comp.keys.length+" competência(s) em comum: "+comp.keys.map(fmtMonth).join(", ")+". Valores nominais dos campos publicados, não custo total de pessoal.":"Sem competência comum validada.");
   if(!comp.keys.length)return;
@@ -197,16 +221,74 @@ api.mount=function(){
   for(let i=0;i<keys.length;i+=4){const part=keys.slice(i,i+4);await Promise.all(part.map(async k=>{try{const data=await pack(city,k);loaded.push(k);for(const r of data.rows)if(norm(r[0])===norm(name))found.push({key:k,row:r})}catch{failed.push(k)}}));if(token!==profileToken||!p.isConnected)return}
   found.sort((a,b)=>b.key.localeCompare(a.key));status.textContent=loaded.length+"/"+keys.length+" competências verificadas · "+found.length+" registros com o nome informado."+(failed.length?" Indisponíveis: "+failed.join(", "):"");table(p,["Competência",...rowHeads],found.map(x=>[fmtMonth(x.key),...rowCells(x.row)]),"data-folha-profile");
   button(p,"PDF do histórico nominal",()=>report("Histórico nominal de folha",{Nome:name,"Competências verificadas":loaded.sort().join(", "),"Falhas":failed.join(", ")||"Nenhuma"},[],[reportTable("Linhas da folha por competência",["Competência",...rowHeads],found.map(x=>[fmtMonth(x.key),...rowCells(x.row)]))],loaded.map(k=>({key:k,...a.months[k]})),found));
+  button(p,"Pesquisar este nome na região",()=>{if(regionalJump)regionalJump(name)});
   detailGuide(p,name);
   button(p,"CSV do histórico nominal",()=>downloadRows(["Competência",...rowHeads,"Fonte","SHA-256"],found.map(x=>[x.key,...rowCells(x.row),a.months[x.key].source,a.months[x.key].sourceSha256])));
   // Optional, conservative cross-check against the existing municipal per-diem snapshot.
   try{const r=await get("updates/diarias/"+city+".json"),d=root.MunicipalDiarias.validate(await r.json(),city);if(token!==profileToken||!p.isConnected)return;const candidates=Object.entries(d.years).map(([y,z])=>{const rows=z.rows.filter(x=>root.MunicipalDiarias.kind(x)==="Nome informado"&&norm(x.name)===norm(name));return{year:y,count:rows.length,net:root.MunicipalDiarias.totals(rows).net}}).filter(x=>x.count);add(p,"h4","Diárias municipais — coincidência por nome");if(candidates.length)table(p,["Exercício","Registros","Líquido aritmético (diárias)"],candidates.map(x=>[x.year,x.count,cash(x.net)]));else add(p,"p","Nenhuma coincidência nominal na base de diárias disponível.");add(p,"p",notes[4],{class:"value-hint"});link(p,"Abrir módulo de diárias","?municipio="+city+"#diarias")}catch{if(token===profileToken&&p.isConnected)add(p,"p","Cruzamento com diárias não disponível.")}
  }
+ let regionalElement=null,regionalSignature="",regionalJump=null;
+ function regionalBox(p){
+  const signature=Object.keys(configs).map(cc=>cc+":"+(manifests.has(cc)?"ok":mErrors.has(cc)?"error":"pending")).join("|");
+  if(regionalElement&&signature===regionalSignature){p.append(regionalElement);return}
+  regionalSignature=signature;const d=regionalElement=card(p,"Pesquisa regional de folha — todos os municípios integrados","data-folha-regional",!c);regionalJump=null;
+  add(d,"p","Consulte remunerações em diferentes prefeituras, inclusive a partir de um município sem folha integrada. Nomes iguais são coincidências documentais, nunca confirmação de identidade ou de acumulação irregular.");
+  const catalog=Object.keys(configs),keys=[...new Set([...manifests.values()].flatMap(m=>Object.keys(m.months)))].sort().reverse();
+  if(catalog.some(cc=>!manifests.has(cc)&&!mErrors.has(cc))){add(d,"p","Verificando catálogos municipais…",{role:"status"});return}
+  if(!keys.length){add(d,"p","Nenhuma competência regional validada.",{role:"status"});return}
+  if(mErrors.size){add(d,"p","Catálogos indisponíveis: "+[...mErrors.keys()].map(cc=>configs[cc].name).join(", ")+". Não representam folha zero.",{role:"status"});button(d,"Tentar verificar catálogos novamente",()=>{mErrors.clear();paint()})}
+  add(d,"p",catalog.map(cc=>configs[cc].name+": "+(manifests.has(cc)?Object.keys(manifests.get(cc).months).length+" competências":"indisponível")).join(" · "),{class:"value-hint"});
+  const f=add(d,"div",undefined,{class:"daily-filters"});
+  const sel=(label,opts)=>{const l=add(f,"label",label),e=add(l,"select",undefined,{"aria-label":label});opts.forEach(([v,t])=>e.add(new Option(t,v)));return e};
+  const inp=(label,placeholder,type="text")=>{const l=add(f,"label",label),e=add(l,"input",undefined,{type,"aria-label":label,placeholder});return e};
+  const scope=sel("Municípios da pesquisa regional",[["all","Todos os integrados"],...catalog.map(cc=>[cc,configs[cc].name])]);
+  const period=sel("Período da pesquisa regional",[...keys.map(k=>[k,fmtMonth(k)]),...new Set(keys.map(k=>k.slice(0,4)))].map(x=>Array.isArray(x)?x:["y"+x,"Todas as competências de "+x]).concat([["all","Todo o histórico disponível"]]));
+  const name=inp("Nome na região","Ex.: nome ou sobrenome","search"),mode=sel("Tipo de pesquisa nominal",[["partial","Contém o nome"],["exact","Nome completo exato"]]),lo=inp("Proventos regionais mínimos (R$)","Ex.: 5000"),hi=inp("Proventos regionais máximos (R$)","Ex.: 10000");
+  const actions=add(d,"div",undefined,{class:"daily-actions"}),result=add(d,"section"),status=add(result,"p","Selecione o período e pesquise por nome ou valor, ou cruze coincidências nominais.",{role:"status"});
+  let token=0;
+  const selectedKeys=()=>period.value==="all"?keys:period.value.startsWith("y")?keys.filter(k=>k.startsWith(period.value.slice(1)+"-")):[period.value];
+  async function run(cross){
+   const q=name.value.trim(),loText=lo.value.trim(),hiText=hi.value.trim(),min=amount(loText),max=amount(hiText),selected=scope.value==="all"?catalog:[scope.value],ks=selectedKeys(),exact=mode.value==="exact",t=++token;
+   result.replaceChildren();const msg=add(result,"p","",{role:"status"});
+   if(!cross&&((q&&norm(q).length<3)||(!q&&min===null&&max===null)||[min,max].some(v=>v!==null&&!Number.isSafeInteger(v))||min!==null&&max!==null&&min>max)){msg.textContent="Informe pelo menos três caracteres no nome ou uma faixa de proventos válida.";return}
+   if(cross&&selected.length<2){msg.textContent="Selecione todos os municípios para cruzar coincidências.";return}
+   const tasks=[],missing=[];
+   for(const cc of selected)for(const k of ks){if(manifests.get(cc)?.months[k])tasks.push({city:cc,key:k});else missing.push({city:cc,key:k,reason:mErrors.has(cc)?"Catálogo indisponível":"Sem competência validada"})}
+   const loaded=[],failed=[];msg.textContent="Verificando "+tasks.length+" arquivos disponíveis…";
+   for(let i=0;i<tasks.length;i+=4){
+    await Promise.all(tasks.slice(i,i+4).map(async x=>{try{loaded.push(await pack(x.city,x.key))}catch{failed.push({...x,reason:"Falha ao verificar arquivo"})}}));
+    if(t!==token||regionalElement!==d)return;
+    msg.textContent=loaded.length+" de "+tasks.length+" competências municipais verificadas…"
+   }
+   const candidates=cross?regionalCross(loaded):null,hits=cross?candidates.flatMap(g=>g.hits):regionalSearch(loaded,q,min,max,exact);
+   const coverage=selected.map(cc=>[configs[cc].name,loaded.filter(x=>x.city===cc).length+"/"+ks.length,missing.filter(x=>x.city===cc).length,failed.filter(x=>x.city===cc).length]);
+   msg.textContent=loaded.length+"/"+(selected.length*ks.length)+" competências municipais verificadas · "+hits.length+" registros"+(cross?" · "+candidates.length+" combinações nome/competência em mais de um município":"")+"."+(missing.length||failed.length?" Cobertura parcial; ausência de retorno não prova ausência de vínculo.":"");
+   if(!cross)add(result,"p","Pesquisa: "+(q||"todos os nomes")+" · Proventos: "+(loText||"sem mínimo")+" – "+(hiText||"sem máximo")+" · "+(exact?"nome exato":"contém o nome"),{class:"value-hint"});
+   if(cross)add(result,"p","Cruzamento de todos os nomes com proventos positivos em pelo menos dois municípios na mesma competência. Os filtros de nome e valor não se aplicam. Cada lançamento fica separado; não se somam remunerações de possíveis homônimos.",{class:"value-hint"});
+   const coverageHeads=["Município","Competências verificadas","Sem base","Falha de verificação"];
+   table(result,coverageHeads,coverage,"data-regional-coverage");
+   if(missing.length||failed.length){const check=card(result,"Competências sem confirmação","data-regional-missing",false);table(check,["Município","Competência","Motivo"],[...missing,...failed].map(x=>[configs[x.city].name,fmtMonth(x.key),x.reason]))}
+   const heads=["Município","Competência",...rowHeads],cells=x=>[configs[x.city].name,fmtMonth(x.key),...rowCells(x.row)],metadata=loaded.map(x=>({city:x.city,key:x.key,...manifests.get(x.city).months[x.key]})).sort((a,b)=>a.city.localeCompare(b.city)||b.key.localeCompare(a.key)),byKey=new Map(metadata.map(x=>[x.city+"|"+x.key,x]));
+   const opts=add(result,"div",undefined,{class:"daily-actions"});
+   button(opts,"CSV regional integral",()=>downloadRows([...heads,"Fonte","Extração UTC","SHA-256 da origem","SHA-256 do arquivo"],hits.map(x=>{const m=byKey.get(x.city+"|"+x.key);return [...cells(x),m.source,m.checkedAt,m.sourceSha256,m.sha256]}))).disabled=!hits.length;
+   button(opts,"PDF / JSON regional",()=>report(cross?"Folha — coincidências nominais regionais":"Folha — pesquisa regional",{Municípios:selected.map(cc=>configs[cc].name).join(", "),Período:ks.join(", "),Pesquisa:cross?"Coincidências por nome na mesma competência":q||"Todos","Forma de pesquisa":cross?"Não aplicada":exact?"Nome completo exato":"Contém o nome",Faixa:cross?"Não aplicada":(loText||"sem mínimo")+" – "+(hiText||"sem máximo"),"Competências verificadas":loaded.length+"/"+(selected.length*ks.length),"Registros":hits.length},[{label:"Registros no recorte",value:fmt(hits.length)}],[reportTable("Cobertura das fontes",coverageHeads,coverage),reportTable("Registros"+(hits.length>200?" (primeiros 200)":""),heads,hits.slice(0,200).map(cells))],metadata,hits.length<=200?hits:undefined,["Pesquisa regional: não comprova identidade nem acumulação de cargos.",...(hits.length>200?["Recorte acima de 200 linhas: PDF limitado aos primeiros 200 registros; CSV contém todas as linhas."]:[])]));
+   if(!hits.length){add(result,"p","Nenhum registro encontrado no recorte verificado.");return}
+   const list=add(result,"div"),pg=add(result,"div",undefined,{class:"daily-actions"});let n=0;const pageSize=50;
+   const prev=button(pg,"Anterior (região)",()=>{n--;draw()}),counter=add(pg,"span"),next=button(pg,"Próxima (região)",()=>{n++;draw()});
+   function draw(){list.replaceChildren();const shown=hits.slice(n*pageSize,(n+1)*pageSize),tb=table(list,[...heads,"Fonte"],shown.map(x=>[...cells(x),""]),"data-regional-table");[...tb.rows].forEach((tr,i)=>link(tr.cells[heads.length],"JSON oficial",byKey.get(shown[i].city+"|"+shown[i].key).source));counter.textContent=(n*pageSize+1)+"–"+Math.min(hits.length,(n+1)*pageSize)+" de "+fmt(hits.length);prev.disabled=n===0;next.disabled=(n+1)*pageSize>=hits.length}draw()
+  }
+  for(const e of [scope,period,name,mode,lo,hi])e.addEventListener("input",()=>{token++;result.replaceChildren();add(result,"p","Filtros alterados. Execute a pesquisa para atualizar o recorte.",{role:"status"})});
+  const searchButton=button(actions,"Pesquisar na região",()=>run(false));button(actions,"Cruzar nomes no mesmo mês",()=>run(true));
+  [name,lo,hi].forEach(e=>e.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();run(false)}});
+  regionalJump=n=>{d.open=true;scope.value="all";period.value="all";name.value=n;mode.value="exact";lo.value=hi.value="";d.scrollIntoView({block:"start"});searchButton.click()};
+ }
  function paint(){
   if(tab!=="folha")return;profileToken++;current=null;host.replaceChildren();const p=add(host,"section",undefined,{class:"card audit-section daily-audit","data-folha-official":""});add(p,"h2","Folha de pagamento municipal");
-  if(!c){add(p,"p","Integração ainda não configurada para "+CITY.nome+". Bases piloto: Mendonça e José Bonifácio.");return}
+  Object.keys(configs).forEach(loadManifest);
+  regionalBox(p);
+  if(!c){add(p,"p","Integração local ainda não configurada para "+CITY.nome+". A pesquisa regional acima continua disponível; não representa a folha deste município.");return}
   add(p,"p","Prefeitura · folha mensal normal · filtros próprios, independentes do TCESP. Não representa folha de todos os poderes.");const src=add(p,"p");link(src,"Documentação oficial dos dados abertos",doc(city));
-  loadManifest(city);loadManifest(peer);const a=manifests.get(city),b=manifests.get(peer);if(!a){add(p,"p",mErrors.has(city)?"Base municipal indisponível: "+mErrors.get(city):"Carregando catálogo de competências…",{role:"status"});if(mErrors.has(city))button(p,"Tentar novamente",()=>{mErrors.delete(city);paint()});return}
+  const a=manifests.get(city),b=manifests.get(peer);if(!a){add(p,"p",mErrors.has(city)?"Base municipal indisponível: "+mErrors.get(city):"Carregando catálogo de competências…",{role:"status"});if(mErrors.has(city))button(p,"Tentar novamente",()=>{mErrors.delete(city);paint()});return}
   const keys=Object.keys(a.months).sort().reverse();if(!keys.length){add(p,"p","Nenhuma competência validada; indisponibilidade não representa folha zero.");return}
   if(!keys.includes(key))key=keys[0];const meta=a.months[key],controls=add(p,"div",undefined,{class:"daily-filters"});
   const ml=add(controls,"label","Competência da folha"),ms=add(ml,"select",undefined,{"aria-label":"Competência da folha"});keys.forEach(k=>ms.add(new Option(fmtMonth(k),k)));ms.value=key;ms.onchange=()=>{key=ms.value;role=unit="";page=0;paint()};
