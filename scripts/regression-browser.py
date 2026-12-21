@@ -45,8 +45,15 @@ ciclo_d={"number":"1","type":"OR","cnpj":fixed_id,"date":"2026-01-02","code":"00
 ciclo_pack={"schema":1,"city":"mendonca","entity":"1","year":2026,"source":ciclo_con,"sourceSha256":"a"*64,"checkedAt":ciclo_time,"sourceCount":1,"excluded":0,"contracts":[ciclo_c],"details":[ciclo_d],"scan":{"source":ciclo_gen,"sourceSha256":"a"*64,"checkedAt":ciclo_time,"sourceCount":2,"candidates":1,"attempted":1,"failed":0}}
 ciclo_bytes=json.dumps(ciclo_pack,ensure_ascii=False,separators=(",",":")).encode()
 ciclo_manifest={"schema":1,"city":"mendonca","entity":"1","years":{"2026":{"file":"2026.json","sha256":hashlib.sha256(ciclo_bytes).hexdigest(),"count":1,"details":1,"checkedAt":ciclo_time}},"failures":{}}
+ciclo_old={**ciclo_pack,"checkedAt":"2026-12-20T00:00:00Z","sourceSha256":"b"*64,"contracts":[{**ciclo_c,"amounts":[10000,0,0,8000,0,7000,2000,3000]}],"details":[],"scan":None}
+ciclo_old_bytes=json.dumps(ciclo_old,ensure_ascii=False,separators=(",",":")).encode()
+ciclo_old_hash=hashlib.sha256(ciclo_old_bytes).hexdigest()
+ciclo_current_hash=ciclo_manifest["years"]["2026"]["sha256"]
+ciclo_history={"schema":1,"city":"mendonca","entity":"1","years":{"2026":[{"file":"2026/"+ciclo_old_hash+".json","sha256":ciclo_old_hash,"signature":"b"*64,"checkedAt":ciclo_old["checkedAt"],"count":1,"details":0},{"file":"2026/"+ciclo_current_hash+".json","sha256":ciclo_current_hash,"signature":"c"*64,"checkedAt":ciclo_time,"count":1,"details":1}]}}
 def route(r):
  url=r.request.url
+ if "/updates/ciclo/mendonca/history/manifest.json" in url:r.fulfill(json=ciclo_history);return
+ if "/updates/ciclo/mendonca/history/2026/"+ciclo_old_hash+".json" in url:r.fulfill(content_type="application/json",body=ciclo_old_bytes);return
  if "/updates/ciclo/mendonca/manifest.json" in url:r.fulfill(json=ciclo_manifest);return
  if "/updates/ciclo/mendonca/2026.json" in url:r.fulfill(content_type="application/json",body=ciclo_bytes);return
  if "raw.githubusercontent.com" in url and "data-" in url:
@@ -520,10 +527,29 @@ def run(browser,mobile=False):
  page.locator("[data-ciclo-run]").click()
  page.locator("[data-ciclo-results] tbody tr").wait_for()
  assert "1 de 1 contratos PJ" in page.locator("[data-ciclo-status]").inner_text()
+ page.locator("[data-ciclo-radar] summary").first.click()
+ page.locator("[data-ciclo-radar-table] tbody tr").wait_for()
+ assert "5%" in page.locator("[data-ciclo-radar-table]").inner_text()
+ with page.expect_download() as dl:page.get_by_role("button",name="CSV do radar",exact=True).click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
+ page.get_by_label("Fotografia para comparação").select_option("version:"+ciclo_old_hash)
+ page.get_by_role("button",name="Comparar fotografias",exact=True).click()
+ page.locator("[data-ciclo-compare-table] tbody tr").wait_for()
+ assert "1 com valores ou datas diferentes" in page.locator("[data-ciclo-history-status]").inner_text()
+ with page.expect_popup() as rp:page.get_by_role("button",name="PDF / JSON da comparação",exact=True).click()
+ rp0=rp.value;rp0.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with rp0.expect_download() as dw:rp0.get_by_role("button",name="Baixar anexo JSON").click()
+ rm=json.loads(Path(dw.value.path()).read_text());assert rm["evidence"]["rows"][0]["aditDelta"]==500
+ with rp0.expect_download() as dw:rp0.get_by_role("button",name="Baixar PDF formatado").click()
+ assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
+ rp0.close()
  page.get_by_label("Pesquisar contratos municipais").fill("PAVIMENTAÇÃO")
  page.locator("[data-ciclo-results] button").click()
  assert page.locator("[data-ciclo-links] tbody tr").count()==1
  assert "R$" in page.locator("[data-ciclo-contract]").inner_text()
+ page.locator("[data-ciclo-timeline] summary").click()
+ page.locator("[data-ciclo-timeline-table] tbody tr").wait_for()
+ assert "1 de 1 fotografias" in page.locator("[data-ciclo-timeline-status]").inner_text()
  with page.expect_download() as dl:page.get_by_role("button",name="CSV integral dos contratos").click()
  assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
  # Positive original commitment with exact date and signed payments; use separate verified fixture.
