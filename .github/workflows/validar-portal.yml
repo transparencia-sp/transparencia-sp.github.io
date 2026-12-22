@@ -11,6 +11,9 @@ on:
       - 'obras.js'
       - 'rastreamento.js'
       - 'regional.js'
+      - 'regional-history.js'
+      - 'scripts/update-regional.cjs'
+      - 'scripts/regional-history.test.cjs'
       - 'scripts/build-regional.cjs'
       - 'scripts/regional-capturas-2026.json'
       - 'scripts/regional.test.cjs'
@@ -55,7 +58,8 @@ jobs:
           node --check ciclo-radar.js
           node --check obras.js
           node --check regional.js
-          node --test scripts/regional.test.cjs
+          node --test scripts/regional.test.cjs scripts/regional-history.test.cjs
+          node scripts/update-regional.cjs --verify
           node --check rastreamento.js
           node --test scripts/rastreamento.test.cjs
           node --test scripts/obras.test.cjs
