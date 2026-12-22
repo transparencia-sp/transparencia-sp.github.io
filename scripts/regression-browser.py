@@ -58,8 +58,27 @@ obras_bytes=json.dumps(obras_pack,ensure_ascii=False,separators=(",",":")).encod
 obras_manifest={"schema":1,"city":"mendonca","file":"emendas-estaduais.json","sha256":hashlib.sha256(obras_bytes).hexdigest(),"checkedAt":obras_time,"count":1,"details":1}
 trace_bytes=(root/"updates/obras/mendonca/rastreamento-2026.json").read_bytes()
 trace_manifest=json.loads((root/"updates/obras/mendonca/rastreamento-manifest.json").read_text())
+history_root=root/"updates/obras/regional/history"
+history_manifest=json.loads((history_root/"manifest.json").read_text())
+# Freeze the initial published history so daily refreshes do not invalidate regression tests.
+history_manifest["entries"]={k:{"versions":[v for v in e["versions"] if v["scope"]=="seletiva"][:1],"lastAttempt":None} for k,e in history_manifest["entries"].items() if "|2026|" in k}
+initial_sales=json.loads((history_root/"manifest.json").read_text())["entries"]["sales|2026|cad"]["versions"]
+first_full=next(v for v in initial_sales if v["scope"]=="lista")
+history_manifest["entries"]["sales|2026|cad"]["versions"].append(first_full)
+old_hist=json.loads((history_root/first_full["file"]).read_text())
+new_hist=json.loads(json.dumps(old_hist));new_hist["checkedAt"]="2026-12-23T00:00:00Z";new_hist["rows"][0]["amounts"][4]=12345
+new_hist_bytes=json.dumps(new_hist,ensure_ascii=False,separators=(",",":")).encode()
+new_hist_sha=hashlib.sha256(new_hist_bytes).hexdigest()
+new_hist_ver={**first_full,"sha256":new_hist_sha,"signature":"a"*64,"checkedAt":new_hist["checkedAt"],"file":"sales/2026/cad-"+new_hist_sha+".json"}
+history_manifest["entries"]["sales|2026|cad"]["versions"].append(new_hist_ver)
 def route(r):
  url=r.request.url
+ if "/updates/obras/regional/history/manifest.json" in url:r.fulfill(json=history_manifest);return
+ if "/updates/obras/regional/history/"+new_hist_ver["file"] in url:r.fulfill(content_type="application/json",body=new_hist_bytes);return
+ if "/updates/obras/regional/history/" in url:
+  file=url.split("/updates/obras/regional/history/",1)[1].split("?",1)[0]
+  assert any(v["file"]==file for e in history_manifest["entries"].values() for v in e["versions"])
+  r.fulfill(content_type="application/json",body=(history_root/file).read_bytes());return
  if "/updates/obras/regional/manifest.json" in url:r.fulfill(json=json.loads((root/"updates/obras/regional/manifest.json").read_text()));return
  if "/updates/obras/regional/regional-2026.json" in url:r.fulfill(content_type="application/json",body=(root/"updates/obras/regional/regional-2026.json").read_bytes());return
  if "/updates/obras/mendonca/rastreamento-manifest.json" in url:r.fulfill(json=trace_manifest);return
@@ -541,6 +560,23 @@ def run(browser,mobile=False):
  page.locator("[data-ciclo-run]").click()
  page.locator("[data-ciclo-results] tbody tr").wait_for()
  assert "1 de 1 contratos PJ" in page.locator("[data-ciclo-status]").inner_text()
+ page.locator("[data-regional-history] > summary").click()
+ page.locator("[data-history-table] tbody tr").first.wait_for(timeout=30000)
+ assert page.locator("[data-history-table] tbody tr").count()==17
+ page.get_by_label("Buscar no histórico").fill("Pignatari")
+ assert page.locator("[data-history-table] tbody tr").count()==1
+ page.get_by_role("button",name="Comparar com fotografia anterior").click()
+ page.locator("[data-history-diff] tbody tr").first.wait_for()
+ assert page.locator("[data-history-diff] tbody tr").count()==1
+ page.get_by_label("Buscar no histórico").fill("Coplan")
+ page.get_by_label("Lista do histórico").select_option("contract")
+ page.locator("[data-history-table] tbody tr").first.wait_for()
+ page.locator("[data-history-table] tbody tr").first.get_by_role("button",name="Outras cidades").click()
+ page.locator("[data-history-cross] tbody tr").first.wait_for()
+ assert page.locator("[data-history-cross] tbody tr").count()==2
+ with page.expect_download() as dw:page.get_by_role("button",name="CSV da fotografia").click()
+ assert len(list(csv.reader(io.StringIO(Path(dw.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
+ page.locator("[data-regional-history] > summary").click()
  page.locator("[data-observatorio-regional] summary").first.click()
  page.locator("[data-observatorio-regional-table] tbody tr").first.wait_for(timeout=30000)
  assert "31 contratos" in page.locator("[data-observatorio-regional-status]").inner_text()
