@@ -79,7 +79,24 @@ function documentLinks(city,y,r){
  if(/^\d+$/.test(r.liq))links.push(["Notas fiscais da liquidação",url("NotasEmpenhoLiquidacao_PorNumeroEmpenho",{strNumeroLiquidacao:r.liq})]);
  return links
 }
-const api={configs,source,number,totals,validate,indexTC,match,kind,aggregate,recurrence,closedMonths,comparative,documentLinks,parseCurrency};
+function dailyHistory(data,common=true){
+ const years=Object.keys(data.years).sort();
+ const end=common?Math.min(...years.map(y=>closedMonths(data.years[y],+y))):12;
+ const groups=new Map();
+ for(const y of years){
+  for(const r of data.years[y].rows){
+   if(monthOf(r)>end)continue;
+   const type=kind(r),key=type+"|"+norm(r.name);
+   if(!groups.has(key))groups.set(key,{type,label:r.name.trim()||type,rows:[],annual:{}});
+   const g=groups.get(key);
+   g.rows.push(r);
+   g.annual[y]=(g.annual[y]??0)+r.gross-r.cancelled;
+  }
+ }
+ const list=Array.from(groups.values(),g=>({...g,...totals(g.rows)}));
+ return {years,end,list:list.sort((a,b)=>b.net-a.net||a.label.localeCompare(b.label,"pt-BR"))}
+}
+const api={dailyHistory,configs,source,number,totals,validate,indexTC,match,kind,aggregate,recurrence,closedMonths,comparative,documentLinks,parseCurrency};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 root.MunicipalDiarias=api;
 api.mount=function(){
@@ -130,6 +147,83 @@ api.mount=function(){
   researchSaveButton(tools,()=>({schema:1,kind:"Relatório documental",title:"Diária — empenho "+r.emp+" · "+(r.name||"Não informado"),municipality:CITY.nome,reference:r.emp,cnpj:"",fields:[...heads.map((label,i)=>({label,value:rowCells(r,m)[i]})),{label:"Extração da fonte",value:pack.checkedAt},{label:"SHA-256 da captura municipal",value:pack.sourceSha256},{label:"Cobertura TCESP",value:coverage}],tables:[],timeline:[{date:r.date,event:"Data da listagem municipal",reference:r.emp,cents:r.gross-r.cancelled}],sources:[c.portal,source(city,y),tceExpenseUrl(y),...documentLinks(city,y,r).map(x=>x[1])],notes,portalVersion:APP_VERSION}));
   p.scrollIntoView({block:"start"})
  }
+ const historyState={open:false,query:"",common:true,type:"",page:0};
+ function historyPanel(parent){
+  const h=historyState;
+  const panel=add(parent,"details",undefined,{class:"card audit-section","data-diarias-history":""});
+  panel.open=h.open;
+  panel.ontoggle=()=>{if(panel.isConnected)h.open=panel.open};
+  add(panel,"summary","Histórico por favorecido e rubrica coletiva · "+CITY.nome);
+  add(panel,"p","Consulta independente dos filtros anuais. Agrupa grafias sem distinguir acentos e maiúsculas. Pode reunir homônimos. Rubricas coletivas não identificam pessoas.");
+  const controls=add(panel,"div",undefined,{class:"daily-filters"});
+  const field=add(controls,"label","Nome ou rubrica");
+  const input=add(field,"input",undefined,{type:"search",placeholder:"Digite parte do nome"});
+  input.value=h.query;
+  const select=(label,options,value,change)=>{
+   const s=add(add(controls,"label",label),"select");
+   for(const [k,v] of options)s.add(new Option(v,k));
+   s.value=value;s.onchange=()=>{change(s.value);refresh()};return s
+  };
+  select("Identificação",[["","Todas"],...["Nome informado","Rubrica coletiva","Sem favorecido informado"].map(t=>[t,t])],h.type,v=>h.type=v);
+  select("Período",[["common","Meses encerrados em comum"],["full","Tudo até cada extração"]],h.common?"common":"full",v=>h.common=v==="common");
+  input.oninput=()=>{h.query=input.value;refresh()};
+  const sources=add(panel,"p",undefined,{class:"value-hint"});
+  for(const [y,p] of Object.entries(state.years)){
+   link(sources,y+" · "+localDate(p.checkedAt),p.source);
+   sources.append(state.failures?.[y]?" (última coleta falhou, mantida a anterior) ":" ")
+  }
+  const output=add(panel,"div");
+  let data=dailyHistory(state,h.common);
+  function refresh(){h.page=0;data=dailyHistory(state,h.common);draw()}
+  function draw(){
+   output.replaceChildren();
+   const {years,end,list}=data;
+   if(!end){add(output,"p","Sem mês encerrado comum. Selecione tudo até cada extração.");return}
+   const term=norm(h.query);
+   const found=list.filter(g=>(!h.type||g.type===h.type)&&norm(g.label).includes(term));
+   const rows=found.flatMap(g=>g.rows),total=totals(rows);
+   add(output,"p",(h.common?"Janeiro a "+MONTHS[end].toLowerCase()+" de cada ano.":"Os anos podem cobrir períodos diferentes.")+" A data é a da listagem. A cobertura pode ser parcial. Traço indica ausência de registro. Líquido = bruto menos anulações, sem confirmação de pagamento.");
+   add(output,"p",fmt(found.length)+" grupos · "+fmt(rows.length)+" registros · "+cash(total.net)+" líquidos no recorte",{role:"status"});
+   if(!found.length)return;
+   function exportRows(records){
+    csvDownload([["Município",...heads.filter(x=>x!=="Cotejo TCESP"),"Fonte","Extração","SHA-256 da fonte"],...records.map(r=>{
+     const pack=state.years[r.date.slice(0,4)];
+     const cells=rowCells(r,{status:""});
+     cells.splice(heads.indexOf("Cotejo TCESP"),1);
+     cells.splice(11,3,...[r.gross,r.cancelled,r.gross-r.cancelled].map(v=>(v/100).toFixed(2).replace(".",",")));
+     return [CITY.nome,...cells,pack.source,pack.checkedAt,pack.sourceSha256]
+    })])
+   }
+   const tools=add(output,"div",undefined,{class:"report-dossier-tools"});
+   button(tools,"CSV do histórico filtrado",()=>exportRows(rows));
+   const size=12,start=h.page*size,shown=found.slice(start,start+size);
+   const body=table(output,["Nome ou rubrica","Identificação",...years,"Líquido acumulado","Registros"],shown.map(g=>[g.label,g.type,...years.map(y=>g.annual[y]===undefined?"—":cash(g.annual[y])),cash(g.net),""]));
+   const nav=add(output,"div",undefined,{class:"report-dossier-tools"});
+   button(nav,"Anterior",()=>{h.page--;draw()}).disabled=!start;
+   add(nav,"span",(start+1)+"–"+(start+shown.length)+" de "+found.length);
+   button(nav,"Próxima",()=>{h.page++;draw()}).disabled=start+size>=found.length;
+   const detail=add(output,"section",undefined,{tabindex:"-1"});
+   [...body.rows].forEach((tr,i)=>{
+    const g=shown[i];
+    button(tr.lastElementChild,"Ver "+g.rows.length,()=>{
+     detail.replaceChildren();
+     add(detail,"h3",g.label);
+     add(detail,"p","Bruto "+cash(g.gross)+" · Anulações "+cash(g.cancelled)+" · Líquido "+cash(g.net));
+     button(detail,"CSV deste grupo",()=>exportRows(g.rows));
+     const records=[...g.rows].sort((a,b)=>b.date.localeCompare(a.date));
+     const tb=table(detail,["Data","Empenho","Órgão","Cargo","Bruto","Anulações","Líquido","Fonte"],records.map(r=>[isoDate(r.date),r.emp,r.org,r.role||"—",cash(r.gross),cash(r.cancelled),cash(r.gross-r.cancelled),""]));
+     [...tb.rows].forEach((row,j)=>{
+      const r=records[j],y=r.date.slice(0,4),cell=row.lastElementChild;
+      link(cell,"Listagem "+y,state.years[y].source);
+      const docs=documentLinks(city,+y,r);
+      if(docs.length){const links=add(cell,"details");add(links,"summary","Documentos");for(const [name,url] of docs)link(add(links,"p"),name,url)}
+     });
+     detail.focus()
+    })
+   })
+  }
+  draw()
+ }
  function mountOfficial(){
   if(tab!=="diarias")return;
   const year=+document.getElementById("ano").value, month=+document.getElementById("mes").value, globalOrg=document.getElementById("orgao").value, q=norm(document.getElementById("q").value);
@@ -145,6 +239,7 @@ api.mount=function(){
   const src=add(box,"p");link(src,"Portal municipal de diárias",c.portal);src.append(" · ");link(src,"Dados abertos (JSON)",source(city,year));
   if(globalOrg==="Câmara"){add(box,"p","A Câmara não está incluída nesta integração. Selecione Prefeitura ou Todos.");return}
   if(!state){add(box,"p",err||"Carregando dados oficiais…",{role:"status"});if(err)button(box,"Tentar novamente",()=>{err="";ensure();render()});ensure();return}
+  historyPanel(box);
   const pack=state.years[String(year)],failure=state.failures?.[String(year)];
   if(!pack){add(box,"p",failure?"Consulta municipal indisponível para este exercício.":"Exercício ainda não extraído. A coleta inicial cobre os três exercícios mais recentes.",{role:"status"});return}
   add(box,"p","Extração: "+localDate(pack.checkedAt)+" · "+fmt(pack.count)+" registros no exercício · "+captureLabel(pack)+"."+(failure?" Última tentativa automática falhou; exibindo a última extração válida.":""));
