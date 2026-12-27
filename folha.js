@@ -176,7 +176,29 @@ function yearComparison(manifest,y){
  const a=manifest?.months||{},keys=Object.keys(a).filter(k=>k.startsWith(y+"-")&&a[(+y-1)+k.slice(4)]).sort();
  return keys.map(k=>({key:k,previous:(+y-1)+k.slice(4),a:a[(+y-1)+k.slice(4)],b:a[k]}))
 }
-const api={configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison,regionalSearch,regionalCross,traceName,traceReference,tracePerson,traceProject,traceJoin,validateTraceManifest,monitorKeys,monitorMedian,monitorDaily,monitorCorporate,monitorEvaluate,monitorRules};
+function payrollMovement(before,after){
+ const a=groups(before),b=groups(after);
+ const categories=["Só no mês final","Só no mês inicial","Aumento","Redução","Sem mudança","Múltiplos registros","Proventos incompletos"];
+ const summary=categories.map(label=>({label,names:0,lines:[0,0],gross:[0,0],missing:[0,0]}));
+ const items=[];
+ for(const name of new Set([...a.keys(),...b.keys()])){
+  const left=a.get(name)||[],right=b.get(name)||[];
+  const single=left.length===1&&right.length===1&&left[0][1]!==null&&right[0][1]!==null;
+  const delta=single?right[0][1]-left[0][1]:null;
+  const index=!left.length?0:!right.length?1:left.length>1||right.length>1?5:!single?6:delta>0?2:delta<0?3:4;
+  const bucket=summary[index];bucket.names++;
+  const gross=[left,right].map((rows,i)=>{
+   const known=rows.filter(r=>r[1]!==null);
+   const sum=known.reduce((v,r)=>v+r[1],0);
+   bucket.lines[i]+=rows.length;bucket.missing[i]+=rows.length-known.length;bucket.gross[i]+=sum;
+   return known.length===rows.length&&rows.length?sum:null
+  });
+  items.push({name,label:bucket.label,left,right,gross,delta,rate:single&&gross[0]>0?delta/gross[0]:null})
+ }
+ items.sort((x,y)=>Math.abs(y.delta??0)-Math.abs(x.delta??0)||x.name.localeCompare(y.name,"pt-BR"));
+ return {summary,items}
+}
+const api={payrollMovement,configs,months,source,fmtMonth,norm,stats,validateManifest,validatePack,compare,amount,previousKey,variations,crossNames,payDistribution,yearComparison,regionalSearch,regionalCross,traceName,traceReference,tracePerson,traceProject,traceJoin,validateTraceManifest,monitorKeys,monitorMedian,monitorDaily,monitorCorporate,monitorEvaluate,monitorRules};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 root.MunicipalFolha=api;
 api.mount=function(){
@@ -238,6 +260,76 @@ async function checkedBytes(path){const controller=new AbortController(),timer=s
   const heads=["Cargo informado","Registros positivos","Mediana dos proventos"],rr=q.roles.map(x=>[x.role,x.count,cash(x.median)]);
   table(d,heads,rr.slice(0,40),"data-folha-role-summary");
   add(d,"p","Exibidos até 40 cargos por número de registros. CSV contém todos os cargos informados.");button(d,"CSV de cargos",()=>downloadRows(heads,rr))
+ }
+ function movementBox(p,a,loaded){
+  const end=loaded.key,keys=Object.keys(a.months).filter(k=>k<end).sort().reverse();
+  const d=card(p,"Movimentação da folha e mudanças nos proventos","data-folha-movement",false);
+  if(!keys.length){add(d,"p","Selecione uma competência com pelo menos um mês anterior disponível.");return}
+  const method="Comparamos nomes normalizados em duas folhas mensais, independentemente dos filtros gerais. Aparecer em apenas uma folha não comprova admissão ou desligamento. Coincidências podem ser homônimos. Variações dos proventos brutos não comprovam reajuste do salário-base.";
+  const limits="Só calculamos a diferença individual para nomes com uma linha e proventos informados em ambos os meses. Percentuais exigem base positiva. Os totais somam apenas valores publicados. Linhas sem valor e nomes repetidos permanecem no resumo.";
+  add(d,"p",method);
+  const controls=add(d,"div",undefined,{class:"daily-filters"});
+  const start=add(add(controls,"label","Mês inicial"),"select",undefined,{"aria-label":"Mês inicial da movimentação"});
+  keys.forEach(k=>start.add(new Option(fmtMonth(k),k)));
+  start.value=keys[0];
+  const btn=button(controls,"Comparar com "+fmtMonth(end),run);
+  const output=add(d,"div");
+  let token=0;
+  start.onchange=()=>{token++;btn.disabled=false;output.replaceChildren()};
+  async function run(){
+   const turn=++token,first=start.value;
+   btn.disabled=true;output.replaceChildren();add(output,"p","Validando as competências…",{role:"status"});
+   try{
+    const prev=await pack(city,first);
+    if(turn!==token||!output.isConnected)return;
+    output.replaceChildren();
+    if(!prev.rows.length||!loaded.rows.length){add(output,"p","Uma das folhas está vazia. Comparação indisponível.");return}
+    const {summary,items}=payrollMovement(prev.rows,loaded.rows);
+    const meta=[first,end].map(k=>({city,key:k,...a.months[k]}));
+    add(output,"h3",fmtMonth(first)+" → "+fmtMonth(end));
+    if(previousKey(end)!==first)add(output,"p","Comparação entre meses não consecutivos. Os meses intermediários não entram no cálculo.");
+    for(const m of meta){
+     const line=add(output,"p",fmtMonth(m.key)+" · "+fmt(m.count)+" linhas · "+observed(m,"gross",0)+" em proventos informados · "+m.missing[0]+" sem valor · extração "+date(m.checkedAt)+(a.failures?.[m.key]?" · última tentativa falhou, mantida a anterior. ":" · "));
+     link(line,"Fonte municipal",m.source)
+    }
+    add(output,"p",limits,{class:"value-hint"});
+    const heads=["Grupo","Nomes","Linhas iniciais","Linhas finais","Bruto inicial informado","Bruto final informado"];
+    const totals=summary.map(z=>[z.label,fmt(z.names),...z.lines.map(fmt),...z.gross.map((v,i)=>z.lines[i]===z.missing[i]?"—":cash(v))]);
+    const body=table(output,[...heads,"Consulta"],totals.map(r=>[...r,""]),"data-folha-movement-summary");
+    const filters=add(output,"div",undefined,{class:"daily-filters"});
+    const category=add(add(filters,"label","Grupo da movimentação"),"select");
+    category.add(new Option("Todos",""));summary.forEach(z=>category.add(new Option(z.label,z.label)));
+    const q=add(add(filters,"label","Pesquisar nome na comparação"),"input",undefined,{type:"search"});
+    const list=add(output,"div");
+    let page=0;
+    function reset(){page=0;draw()}
+    category.onchange=q.oninput=reset;
+    [...body.rows].forEach((tr,i)=>{
+     const z=summary[i];
+     if(z.names)button(tr.lastElementChild,"Ver "+z.names,()=>{category.value=z.label;q.value="";reset();filters.scrollIntoView({block:"nearest"})})
+    });
+    const fields=["Nome informado","Grupo","Bruto inicial","Bruto final","Diferença","Variação"];
+    const cells=x=>[(x.right[0]||x.left[0])[0],x.label,...x.gross.map((v,i)=>!(i?x.right:x.left).length?"Ausente":v===null?"Incompleto":cash(v)),x.delta===null?"—":cash(x.delta),x.rate===null?"—":x.rate.toLocaleString("pt-BR",{style:"percent",maximumFractionDigits:2})];
+    function draw(){
+     list.replaceChildren();
+     const term=norm(q.value),found=items.filter(x=>(!category.value||x.label===category.value)&&x.name.includes(term));
+     const offset=page*20,shown=found.slice(offset,offset+20);
+     add(list,"p",found.length?fmt(offset+1)+"–"+fmt(offset+shown.length)+" de "+fmt(found.length)+" nomes · ordem de diferença absoluta":"Nenhum nome neste recorte.",{role:"status"});
+     if(!found.length)return;
+     const actions=add(list,"div",undefined,{class:"report-dossier-tools"});
+     button(actions,"CSV da movimentação",()=>downloadRows(["Mês inicial","Mês final",...fields,"Linhas iniciais","Linhas finais","Fonte inicial","Fonte final","SHA-256 inicial","SHA-256 final"],found.map(x=>[first,end,...cells(x),x.left.length,x.right.length,...meta.map(m=>m.source),...meta.map(m=>m.sha256)])));
+     button(actions,"PDF / JSON da movimentação",()=>report("Movimentação da folha",{Inicial:first,Final:end,Grupo:category.value||"Todos",Nome:q.value||"Todos"},[{label:"Nomes filtrados",value:fmt(found.length)}],[reportTable("Resumo geral dos dois meses",heads,totals),reportTable("Nomes filtrados · primeiros 200",fields,found.slice(0,200).map(cells))],meta,found,[method,limits,"Resumo geral sem filtros. PDF limitado a 200 nomes. JSON e CSV abrangem todos os nomes filtrados."]));
+     const tb=table(list,[...fields,"Consultar"],shown.map(x=>[...cells(x),""]),"data-folha-movement-list");
+     const history=add(list,"section");history.hidden=true;
+     [...tb.rows].forEach((tr,i)=>button(tr.lastElementChild,"Histórico",()=>{profile(history,shown[i].name);history.scrollIntoView({block:"start"})}));
+     const nav=add(list,"div",undefined,{class:"report-dossier-tools"});
+     button(nav,"Anterior",()=>{page--;draw()}).disabled=page===0;
+     button(nav,"Próxima",()=>{page++;draw()}).disabled=offset+shown.length>=found.length
+    }
+    draw()
+   }catch(e){if(turn===token){output.replaceChildren();add(output,"p","Comparação indisponível. "+e.message,{role:"status"})}}
+   finally{if(turn===token)btn.disabled=false}
+  }
  }
  function intelligenceBox(p,loaded,a,b){
   const k=loaded.key,pk=previousKey(k),d=card(p,"Análises de variação e nomes entre municípios","data-folha-intelligence",false);
@@ -604,7 +696,7 @@ async function checkedBytes(path){const controller=new AbortController(),timer=s
   add(p,"p",fmtMonth(key)+" · "+fmt(meta.count)+" registros · Extração "+date(meta.checkedAt)+" · "+(meta.captureMethod==="api-http"?"API automática":"captura da API pelo navegador")+(a.failures?.[key]?" · última tentativa automática falhou; preservada a base válida.":""));link(p,"Consultar JSON oficial desta competência",meta.source);
   coverageBox(p,a,b);analysisBox(p,a,b);detailGuide(p);
   const id=city+"|"+key,loaded=packs.get(id);if(!loaded){add(p,"p",packErrors.has(id)?"Falha ao verificar competência: "+packErrors.get(id):"Verificando arquivo e SHA-256…",{role:"status"});if(packErrors.has(id))button(p,"Tentar novamente",()=>{packErrors.delete(id);paint()});requestPack(key);return}
-  const all=loaded.rows;distributionBox(p,all);intelligenceBox(p,loaded,a,b);
+  const all=loaded.rows;movementBox(p,a,loaded);distributionBox(p,all);intelligenceBox(p,loaded,a,b);
   function select(label,opts,value,action){const l=add(controls,"label",label),i=add(l,"select",undefined,{"aria-label":label});opts.forEach(([v,t])=>i.add(new Option(t,v)));i.value=value;i.onchange=()=>{action(i.value);page=0;draw()};return i}
   function input(label,type,value,action){const l=add(controls,"label",label),i=add(l,"input",undefined,{type,"aria-label":label});i.value=value;i.oninput=()=>{action(i.value);page=0;draw()};return i}
   const searchInput=input("Pesquisar nome ou cargo","search",search,v=>{search=v;exact=""});
