@@ -84,3 +84,32 @@ test("monitor: mediana zero não vira percentual infinito; denominador vazio nã
  assert.deepEqual(F.monitorEvaluate(city,mk,src,mc,Core.companyId).signals.map(s=>s.rule),["share"]);
  src.tcesp.set(mk,[corp(mk,-20)]);const r=F.monitorEvaluate(city,mk,src,mc,Core.companyId);assert.equal(r.signals.length,0);assert.equal(r.evaluation.find(x=>x.rule==="share").available,false)
 });
+test("movimentação separa ausências, lacunas, nomes múltiplos e base zero",()=>{
+ const a=[["São",0],["SO ANTES",130],["A",null],["B",50],["B",20],["C",200],["D",30]];
+ const b=[[" SAO ",100],["SO DEPOIS",50],["A",0],["B",55],["C",100],["D",30]];
+ const {items,summary}=F.payrollMovement(a,b);
+ assert.deepEqual(summary.map(s=>s.names),[1,1,1,1,1,1,1]);
+ const get=n=>items.find(x=>x.name===n);
+ assert.equal(get("SAO").rate,null);
+ assert.equal(get("SAO").delta,100);
+ assert.equal(get("C").rate,-.5);
+ for(const name of ["A","B","SO ANTES","SO DEPOIS"])assert.equal(get(name).delta,null)
+});
+test("movimentação reconcilia linhas, valores publicados e omissões em cada competência",()=>{
+ for(const c of Object.keys(F.configs)){
+  const dir="updates/folha/"+c+"/";
+  if(!fs.existsSync(dir+"manifest.json"))continue;
+  const catalog=JSON.parse(fs.readFileSync(dir+"manifest.json")).months;
+  const keys=Object.keys(catalog).sort();
+  for(let i=1;i<keys.length;i++){
+   const pair=keys.slice(i-1,i+1);
+   const {summary}=F.payrollMovement(...pair.map(k=>JSON.parse(fs.readFileSync(dir+catalog[k].file)).rows));
+   pair.forEach((k,j)=>{
+    const sum=field=>summary.reduce((v,z)=>v+z[field][j],0);
+    assert.equal(sum("lines"),catalog[k].count);
+    assert.equal(sum("gross"),catalog[k].gross);
+    assert.equal(sum("missing"),catalog[k].missing[0])
+   })
+  }
+ }
+});
