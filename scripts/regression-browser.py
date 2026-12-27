@@ -402,6 +402,17 @@ def run(browser,mobile=False):
  assert "3" in page.locator("[data-folha-official] .cards").inner_text()
  page.locator("[data-folha-coverage] summary").click()
  assert page.locator("[data-folha-coverage-table] tbody tr").count()>=2
+ movement=page.locator("[data-folha-movement]")
+ movement.locator("summary").click()
+ movement.get_by_role("button",name="Comparar com Novembro/2026",exact=True).click()
+ movement.locator("[data-folha-movement-list]").wait_for()
+ assert movement.locator("[data-folha-movement-list] tbody tr").count()==2
+ movement.locator("[data-folha-movement-summary] tbody tr").filter(has_text="Aumento").locator("button").click()
+ assert movement.locator("[data-folha-movement-list] tbody tr").count()==1
+ assert "PESSOA TESTE" in movement.locator("[data-folha-movement-list]").inner_text()
+ with page.expect_download() as dl:movement.get_by_role("button",name="CSV da movimentação").click()
+ assert len(list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
+ movement.locator("summary").click()
  page.locator("[data-folha-distribution] summary").click()
  assert page.locator("[data-folha-distribution-table] tbody tr").count()==5
  page.locator("[data-folha-intelligence] summary").click()
