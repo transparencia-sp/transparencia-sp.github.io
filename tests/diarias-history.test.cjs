@@ -24,3 +24,20 @@ for(const city of ['mendonca','jose-bonifacio']){
   }
  }
 }
+
+const {collectiveRows,collectiveRequest}=require('../diarias.js');
+const entry=(date,emp,org,unit)=>({...row('Folha de diárias',date,500,100),emp,org,unit});
+const municipality={years:{
+ 2025:pack(entry("2025-12-12","41","Ensino","Fundamental"),row("Maria","2025-02-03",1000)),
+ 2026:pack(entry("2026-02-12","41","Saúde","Fundo"),entry("2026-02-12","41","Saúde","Fundo"),entry("2026-01-11","50","Ensino","Infantil"))
+}};
+const selected=collectiveRows(municipality);
+assert.equal(selected.length,4);
+assert.equal(totals(selected).net,1600);
+assert.equal(collectiveRows(municipality,"2025","Saúde").length,0);
+assert.equal(collectiveRows(municipality,"","Ensino","Infantil").length,1);
+const request=collectiveRequest("Teste",selected);
+assert.equal(request.match(/empenhos 41\./g).length,2);
+assert.ok(request.includes("2025 · Ensino · Fundamental"));
+assert.ok(!request.includes("Maria"));
+assert.equal(collectiveRows({years:{}}).length,0);

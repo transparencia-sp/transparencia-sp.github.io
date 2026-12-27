@@ -96,7 +96,31 @@ function dailyHistory(data,common=true){
  const list=Array.from(groups.values(),g=>({...g,...totals(g.rows)}));
  return {years,end,list:list.sort((a,b)=>b.net-a.net||a.label.localeCompare(b.label,"pt-BR"))}
 }
-const api={dailyHistory,configs,source,number,totals,validate,indexTC,match,kind,aggregate,recurrence,closedMonths,comparative,documentLinks,parseCurrency};
+function collectiveRows(data,year="",org="",unit=""){
+ return Object.entries(data.years).filter(([y])=>!year||year===y)
+  .flatMap(([,pack])=>pack.rows)
+  .filter(r=>kind(r)==="Rubrica coletiva"&&(!org||org===r.org)&&(!unit||unit===r.unit))
+  .sort((a,b)=>a.date.localeCompare(b.date)||Number(a.emp)-Number(b.emp))
+}
+function collectiveRequest(city,rows){
+ const groups=new Map();
+ for(const r of rows){
+  const key=[r.date.slice(0,4),r.org,r.unit,r.name].join(" · ");
+  if(!groups.has(key))groups.set(key,new Set());
+  groups.get(key).add(r.emp)
+ }
+ const refs=[...groups].map(([key,ids])=>key+" — empenhos "+[...ids].join(", ")+".");
+ return [
+  "À Prefeitura de "+city,
+  "Assunto: identificação das diárias registradas em rubricas coletivas",
+  "Solicito acesso aos registros que discriminam as diárias vinculadas aos empenhos abaixo, identificados na listagem municipal de diárias. Os números estão agrupados por exercício, órgão, unidade e rubrica.",
+  refs.join("\n"),
+  "Para cada empenho, solicito a relação dos beneficiários, com nome, cargo, destino, finalidade, datas da viagem, quantidade de diárias, valor unitário e total individual, além dos valores anulados ou restituídos, se houver.",
+  "Solicito também as referências ou cópias das autorizações, liquidações, ordens de pagamento e prestações de contas correspondentes. Caso um documento abranja vários beneficiários, peço que seja indicada a vinculação dos valores a cada um.",
+  "Prefiro receber os dados em formato aberto, se disponível, e os documentos por meio eletrônico. Podem ser ocultados dados bancários, CPF e outros dados pessoais desnecessários à consulta. Se as informações já estiverem publicadas, peço os links diretos ou o caminho para localizá-las."
+ ].join("\n\n")
+}
+const api={collectiveRows,collectiveRequest,dailyHistory,configs,source,number,totals,validate,indexTC,match,kind,aggregate,recurrence,closedMonths,comparative,documentLinks,parseCurrency};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 root.MunicipalDiarias=api;
 api.mount=function(){
@@ -146,6 +170,80 @@ api.mount=function(){
   const tools=add(p,"div",undefined,{class:"report-dossier-tools"});button(tools,"PDF deste registro",()=>report(p,item));
   researchSaveButton(tools,()=>({schema:1,kind:"Relatório documental",title:"Diária — empenho "+r.emp+" · "+(r.name||"Não informado"),municipality:CITY.nome,reference:r.emp,cnpj:"",fields:[...heads.map((label,i)=>({label,value:rowCells(r,m)[i]})),{label:"Extração da fonte",value:pack.checkedAt},{label:"SHA-256 da captura municipal",value:pack.sourceSha256},{label:"Cobertura TCESP",value:coverage}],tables:[],timeline:[{date:r.date,event:"Data da listagem municipal",reference:r.emp,cents:r.gross-r.cancelled}],sources:[c.portal,source(city,y),tceExpenseUrl(y),...documentLinks(city,y,r).map(x=>x[1])],notes,portalVersion:APP_VERSION}));
   p.scrollIntoView({block:"start"})
+ }
+ const selection={year:"",org:"",unit:"",open:new URLSearchParams(location.search).get("coletivas")==="1"};
+ function collectivePanel(parent){
+  const all=collectiveRows(state);
+  if(!all.length)return;
+  const panel=add(parent,"details",undefined,{class:"card audit-section","data-diarias-collective":""});
+  panel.open=selection.open;
+  panel.ontoggle=()=>{if(panel.isConnected)selection.open=panel.open};
+  add(panel,"summary","Diárias coletivas por órgão · "+cash(totals(all).net)+" em "+fmt(all.length)+" registros na base");
+  const note="Consulta independente dos filtros anuais. Inclui todos os meses disponíveis até cada coleta. A data é a da listagem. O líquido corresponde ao bruto menos anulações. A rubrica não identifica beneficiários nem confirma pagamento.";
+  add(panel,"p",note);
+  const controls=add(panel,"div",undefined,{class:"daily-filters"});
+  function pick(label,key,empty){
+   const s=add(add(controls,"label",label),"select");
+   s.onchange=()=>{selection[key]=s.value;if(key==="year")selection.org="";if(key!=="unit")selection.unit="";draw()};
+   return values=>{
+    s.replaceChildren();s.add(new Option(empty,""));
+    for(const v of [...new Set(values)].filter(Boolean).sort())s.add(new Option(v,v));
+    s.value=selection[key]
+   }
+  }
+  const years=pick("Exercício das diárias coletivas","year","Todos os exercícios");
+  const orgs=pick("Órgão das diárias coletivas","org","Todos os órgãos");
+  const units=pick("Unidade das diárias coletivas","unit","Todas as unidades");
+  const out=add(panel,"div");
+  function draw(){
+   years(all.map(r=>r.date.slice(0,4)));
+   const base=collectiveRows(state,selection.year);
+   orgs(base.map(r=>r.org));
+   units(base.filter(r=>!selection.org||selection.org===r.org).map(r=>r.unit));
+   const rows=collectiveRows(state,selection.year,selection.org,selection.unit);
+   out.replaceChildren();
+   if(!rows.length){add(out,"p","Sem registros coletivos neste recorte.");return}
+   const v=totals(rows),byOrg=aggregate(rows,r=>r.org);
+   const count=new Set(rows.map(r=>r.date.slice(0,4)+"/"+r.emp)).size;
+   add(out,"p",fmt(rows.length)+" registros · "+fmt(count)+" empenhos por exercício e número · "+cash(v.net)+" líquidos no recorte",{role:"status"});
+   const summary=[["Órgão","Registros","Bruto","Anulações","Líquido","% do líquido filtrado"],...byOrg.map(z=>[z.key,fmt(z.count),cash(z.gross),cash(z.cancelled),cash(z.net),v.net>0&&byOrg.every(x=>x.net>=0)?(z.net/v.net).toLocaleString("pt-BR",{style:"percent",maximumFractionDigits:1}):"—"])];
+   table(out,summary[0],summary.slice(1));
+   const annual=aggregate(rows,r=>r.date.slice(0,4)).sort((a,b)=>a.key.localeCompare(b.key));
+   const sources=annual.map(z=>state.years[z.key]);
+   const breakdown=[["Ano","Registros","Líquido","Extração","Última tentativa"],...annual.map((z,i)=>[z.key,fmt(z.count),cash(z.net),localDate(sources[i].checkedAt),state.failures?.[z.key]?"Falhou · mantida a coleta anterior":"Sem falha indicada"])];
+   table(out,breakdown[0],breakdown.slice(1));
+   const tools=add(out,"div",undefined,{class:"report-dossier-tools"});
+   const ledger=[["Data","Empenho","Liquidação","Ordem","Unidade","Bruto","Anulações","Líquido"],...rows.map(r=>[isoDate(r.date),r.emp,r.liq||"—",r.order||"—",r.unit||"—",cash(r.gross),cash(r.cancelled),cash(r.gross-r.cancelled)])];
+   button(tools,"CSV dos empenhos",()=>csvDownload([["Município","Órgão","Rubrica",...ledger[0],"Fonte","Extração","SHA-256"],...rows.map((r,i)=>{
+    const p=state.years[r.date.slice(0,4)];
+    return [CITY.nome,r.org,r.name,...ledger[i+1].slice(0,5),...[r.gross,r.cancelled,r.gross-r.cancelled].map(x=>(x/100).toFixed(2).replace(".",",")),p.source,p.checkedAt,p.sourceSha256]
+   })]));
+   button(tools,"PDF / JSON das diárias coletivas",()=>{
+    const scope="Diárias coletivas · "+CITY.nome;
+    const tables=[summary,breakdown,ledger].map((grid,i)=>({caption:["Distribuição por órgão","Exercícios e cobertura","Empenhos da listagem municipal"][i],rows:grid.map((row,j)=>({header:j===0,cells:row.map(text=>({text:String(text),span:1}))}))}));
+    openDocumentaryReport(panel,scope,true,{schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:city,scope,portal:"https://transparencia-sp.github.io/",globalFilters:{Exercício:selection.year||"Todos",Órgão:selection.org||"Todos",Unidade:selection.unit||"Todas"},controls:[],metrics:[{label:"Registros",value:String(rows.length)},{label:"Empenhos",value:String(count)},{label:"Líquido",value:cash(v.net)}],charts:[],tables,sources:[c.portal,...sources.map(p=>p.source)],notes:[note],lines:[],evidence:{records:rows,captures:sources.map(({source,checkedAt,sourceSha256})=>({source,checkedAt,sourceSha256}))}})
+   });
+   const request=add(out,"details");
+   add(request,"summary","Preparar pedido de informação para estes empenhos");
+   add(request,"p","Confira a minuta antes de protocolar. O portal não envia o pedido.");
+   const area=add(request,"textarea",undefined,{rows:10,"aria-label":"Minuta por órgão e exercício"});
+   area.style.cssText="width:100%;margin:10px 0";
+   area.value=collectiveRequest(CITY.nome,rows);
+   area.readOnly=true;
+   const actions=add(request,"div",undefined,{class:"report-dossier-tools"});
+   const status=add(request,"p","",{role:"status"});
+   button(actions,"Copiar minuta",async()=>{try{await navigator.clipboard.writeText(area.value);status.textContent="Minuta copiada."}catch{area.focus();area.select();status.textContent="Texto selecionado para cópia manual."}});
+   button(actions,"Baixar minuta em TXT",()=>download("pedido-diarias-"+city+"-"+(selection.year||"todos")+".txt",area.value,"text/plain;charset=utf-8"));
+   link(actions,"Portal municipal",c.portal);
+   const list=add(out,"details");
+   add(list,"summary","Conferir registros e fontes ("+rows.length+")");
+   const body=table(list,[...ledger[0],"Fonte"],ledger.slice(1).map(row=>[...row,""]));
+   [...body.rows].forEach((tr,i)=>{
+    const r=rows[i],y=r.date.slice(0,4);
+    link(tr.lastElementChild,"Listagem "+y,state.years[y].source)
+   })
+  }
+  draw()
  }
  const historyState={open:false,query:"",common:true,type:"",page:0};
  function historyPanel(parent){
@@ -239,6 +337,7 @@ api.mount=function(){
   const src=add(box,"p");link(src,"Portal municipal de diárias",c.portal);src.append(" · ");link(src,"Dados abertos (JSON)",source(city,year));
   if(globalOrg==="Câmara"){add(box,"p","A Câmara não está incluída nesta integração. Selecione Prefeitura ou Todos.");return}
   if(!state){add(box,"p",err||"Carregando dados oficiais…",{role:"status"});if(err)button(box,"Tentar novamente",()=>{err="";ensure();render()});ensure();return}
+  collectivePanel(box);
   historyPanel(box);
   const pack=state.years[String(year)],failure=state.failures?.[String(year)];
   if(!pack){add(box,"p",failure?"Consulta municipal indisponível para este exercício.":"Exercício ainda não extraído. A coleta inicial cobre os três exercícios mais recentes.",{role:"status"});return}
