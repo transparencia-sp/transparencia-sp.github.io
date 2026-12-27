@@ -120,7 +120,26 @@ function collectiveRequest(city,rows){
   "Prefiro receber os dados em formato aberto, se disponível, e os documentos por meio eletrônico. Podem ser ocultados dados bancários, CPF e outros dados pessoais desnecessários à consulta. Se as informações já estiverem publicadas, peço os links diretos ou o caminho para localizá-las."
  ].join("\n\n")
 }
-const api={collectiveRows,collectiveRequest,dailyHistory,configs,source,number,totals,validate,indexTC,match,kind,aggregate,recurrence,closedMonths,comparative,documentLinks,parseCurrency};
+function compareCollective(data,first,last,org="",unit="",month=0){
+ if(!data.years[first]||!data.years[last]||+first>=+last)throw Error("Escolha exercícios em ordem crescente.");
+ const end=Math.min(closedMonths(data.years[first],+first),closedMonths(data.years[last],+last));
+ if(!Number.isInteger(month)||month<0||month>end)throw Error("Mês fora do período comum.");
+ const rows=collectiveRows(data,"",org,unit).filter(r=>[first,last].includes(r.date.slice(0,4))&&monthOf(r)<=end&&(!month||monthOf(r)===month));
+ function difference(records){
+  const values=[first,last].map(y=>{
+   const a=records.filter(r=>r.date.startsWith(y+"-"));
+   if(!a.length)return null;
+   const count=new Set(a.map(r=>number(r.emp,+y))).size,net=totals(a).net;
+   return {count,net,average:Math.round(net/count)}
+  });
+  const [a,b]=values,delta=a&&b?b.net-a.net:null;
+  return {values,delta,rate:delta!==null&&a.net>0?delta/a.net:null}
+ }
+ const departments=aggregate(rows,r=>r.org).map(({key})=>({key,...difference(rows.filter(r=>r.org===key))}));
+ const months=Array.from({length:end},(_,i)=>i+1).filter(m=>!month||m===month).map(m=>({key:m,...difference(rows.filter(r=>monthOf(r)===m))}));
+ return {end,rows,departments,months,total:difference(rows)}
+}
+const api={compareCollective,collectiveRows,collectiveRequest,dailyHistory,configs,source,number,totals,validate,indexTC,match,kind,aggregate,recurrence,closedMonths,comparative,documentLinks,parseCurrency};
 if(typeof module!=="undefined"&&module.exports){module.exports=api;return}
 root.MunicipalDiarias=api;
 api.mount=function(){
@@ -179,8 +198,42 @@ api.mount=function(){
   panel.open=selection.open;
   panel.ontoggle=()=>{if(panel.isConnected)selection.open=panel.open};
   add(panel,"summary","Diárias coletivas por órgão · "+cash(totals(all).net)+" em "+fmt(all.length)+" registros na base");
-  const note="Consulta independente dos filtros anuais. Inclui todos os meses disponíveis até cada coleta. A data é a da listagem. O líquido corresponde ao bruto menos anulações. A rubrica não identifica beneficiários nem confirma pagamento.";
+  const note="Consulta independente dos filtros anuais. Confira o período e as datas de coleta abaixo. A data é a da listagem. O líquido corresponde ao bruto menos anulações. A rubrica não identifica beneficiários nem confirma pagamento.";
   add(panel,"p",note);
+  const available=Object.keys(state.years).sort();
+  const initial=new URLSearchParams(location.search);
+  if(!selection.ready){
+   selection.ready=true;
+   selection.last=available.at(-1);
+   selection.first=available.at(-2);
+   selection.month=0;
+   selection.compare=available.length>1&&initial.get("comparar")==="1";
+   if(selection.compare){
+    selection.open=panel.open=true;
+    const a=initial.get("de"),b=initial.get("ate");
+    if(available.includes(a)&&available.includes(b)&&a<b){selection.first=a;selection.last=b}
+    const organ=initial.get("orgDiarias");
+    if(all.some(r=>r.org===organ))selection.org=organ
+   }
+  }
+  const mode=add(panel,"div",undefined,{class:"report-dossier-tools"});
+  const toggle=button(mode,"Comparar exercícios",()=>{
+   selection.compare=!selection.compare;
+   selection.year="";selection.month=0;draw()
+  });
+  toggle.hidden=available.length<2;
+  const pair=add(panel,"div",undefined,{class:"daily-filters"});
+  function yearSelect(label,key){
+   const s=add(add(pair,"label",label),"select");
+   s.onchange=()=>{
+    selection[key]=s.value;
+    if(selection.first>=selection.last)selection.last=available.find(y=>y>selection.first);
+    selection.month=0;draw()
+   };
+   return options=>{s.replaceChildren();for(const y of options)s.add(new Option(y,y));s.value=selection[key]}
+  }
+  const from=yearSelect("Ano-base","first"),to=yearSelect("Ano de comparação","last");
+
   const controls=add(panel,"div",undefined,{class:"daily-filters"});
   function pick(label,key,empty){
    const s=add(add(controls,"label",label),"select");
@@ -196,21 +249,66 @@ api.mount=function(){
   const units=pick("Unidade das diárias coletivas","unit","Todas as unidades");
   const out=add(panel,"div");
   function draw(){
+   toggle.textContent=selection.compare?"Voltar à consulta por exercício":"Comparar exercícios";
+   pair.style.display=selection.compare?"grid":"none";
+   controls.childNodes[0].style.display=selection.compare?"none":"";
+   if(selection.compare){
+    from(available.slice(0,-1));to(available.filter(y=>y>selection.first))
+   }
    years(all.map(r=>r.date.slice(0,4)));
    const base=collectiveRows(state,selection.year);
    orgs(base.map(r=>r.org));
    units(base.filter(r=>!selection.org||selection.org===r.org).map(r=>r.unit));
-   const rows=collectiveRows(state,selection.year,selection.org,selection.unit);
+   const comparison=selection.compare?compareCollective(state,selection.first,selection.last,selection.org,selection.unit,selection.month):null;
+   const rows=comparison?comparison.rows:collectiveRows(state,selection.year,selection.org,selection.unit);
+   const extra=[];
+   let period=selection.year||"Todos os exercícios até cada extração";
+   const method="Usamos meses encerrados antes das duas coletas, com cobertura possivelmente parcial. Valores nominais. Traço indica ausência de registros ou cálculo indisponível. Só calculamos o percentual com base positiva. Um empenho pode reunir várias pessoas ou viagens.";
    out.replaceChildren();
+   if(comparison){
+    const {first,last}=selection;
+    const {end,total,departments,months}=comparison;
+    if(!end){add(out,"p","Ainda não há mês encerrado em comum entre as duas extrações.");return}
+    period=(selection.month?MONTHS[selection.month]:end===1?"Janeiro":"Janeiro a "+MONTHS[end].toLowerCase())+" · "+first+" e "+last;
+    add(out,"h3",period);
+    add(out,"p",method,{class:"value-hint"});
+    if(selection.month)button(out,"Voltar aos meses em comum",()=>{selection.month=0;draw()});
+    if(selection.org||selection.unit)button(out,"Mostrar todos os órgãos",()=>{selection.org=selection.unit="";draw()});
+    const percent=r=>r===null?"—":r.toLocaleString("pt-BR",{style:"percent",maximumFractionDigits:1});
+    const metric=(x,field)=>x?field==="count"?fmt(x.count):cash(x[field]):"—";
+    const head=label=>[label,"Líquido "+first,"Líquido "+last,"Diferença","Variação","Empenhos "+first,"Empenhos "+last];
+    const line=(key,z)=>[key,...z.values.map(x=>metric(x,"net")),z.delta===null?"—":cash(z.delta),percent(z.rate),...z.values.map(x=>metric(x,"count"))];
+    const byDept=[head("Órgão"),...departments.map(z=>line(z.key,z)),line("Total do recorte",total)];
+    const monthly=[head("Mês"),...months.map(z=>line(MONTHS[z.key],z))];
+    const mean=[["Exercício","Empenhos","Líquido médio por empenho"],...[first,last].map((y,i)=>[y,metric(total.values[i],"count"),metric(total.values[i],"average")])];
+    function drill(grid,items,action){
+     const tb=table(out,[...grid[0],"Detalhar"],grid.slice(1).map(r=>[...r,""]));
+     items.forEach((z,i)=>{
+      if(z.values.some(Boolean))button(tb.rows[i].lastElementChild,"Detalhar "+(typeof z.key==="number"?MONTHS[z.key]:z.key),()=>{action(z.key);draw()})
+     })
+    }
+    if(!selection.org)drill(byDept,departments,key=>{selection.org=key});
+    else table(out,byDept[0],byDept.slice(1,-1));
+    table(out,mean[0],mean.slice(1));
+    if(!selection.month){
+     add(out,"h3","Evolução mês a mês");
+     drill(monthly,months,key=>{selection.month=key})
+    }
+    extra.push(["Comparação por órgão",byDept],["Média por empenho",mean],["Comparação mensal",monthly]);
+    if(rows.length)button(out,"CSV da comparação",()=>csvDownload([["Município",CITY.nome],["Período",period],["Órgão",selection.org||"Todos"],["Unidade",selection.unit||"Todas"],[method],...extra.flatMap(([caption,grid])=>[[caption],...grid]),...[first,last].map(y=>[y,state.years[y].checkedAt,state.years[y].source])]))
+   }
+
    if(!rows.length){add(out,"p","Sem registros coletivos neste recorte.");return}
    const v=totals(rows),byOrg=aggregate(rows,r=>r.org);
    const count=new Set(rows.map(r=>r.date.slice(0,4)+"/"+r.emp)).size;
    add(out,"p",fmt(rows.length)+" registros · "+fmt(count)+" empenhos por exercício e número · "+cash(v.net)+" líquidos no recorte",{role:"status"});
    const summary=[["Órgão","Registros","Bruto","Anulações","Líquido","% do líquido filtrado"],...byOrg.map(z=>[z.key,fmt(z.count),cash(z.gross),cash(z.cancelled),cash(z.net),v.net>0&&byOrg.every(x=>x.net>=0)?(z.net/v.net).toLocaleString("pt-BR",{style:"percent",maximumFractionDigits:1}):"—"])];
-   table(out,summary[0],summary.slice(1));
+   if(!comparison)table(out,summary[0],summary.slice(1));
    const annual=aggregate(rows,r=>r.date.slice(0,4)).sort((a,b)=>a.key.localeCompare(b.key));
+   if(comparison)for(const key of [selection.first,selection.last])if(!annual.some(z=>z.key===key))annual.push({key,count:0,net:null});
+   annual.sort((a,b)=>a.key.localeCompare(b.key));
    const sources=annual.map(z=>state.years[z.key]);
-   const breakdown=[["Ano","Registros","Líquido","Extração","Última tentativa"],...annual.map((z,i)=>[z.key,fmt(z.count),cash(z.net),localDate(sources[i].checkedAt),state.failures?.[z.key]?"Falhou · mantida a coleta anterior":"Sem falha indicada"])];
+   const breakdown=[["Ano","Registros","Líquido","Extração","Última tentativa"],...annual.map((z,i)=>[z.key,fmt(z.count),z.net===null?"—":cash(z.net),localDate(sources[i].checkedAt),state.failures?.[z.key]?"Falhou · mantida a coleta anterior":"Sem falha indicada"])];
    table(out,breakdown[0],breakdown.slice(1));
    const tools=add(out,"div",undefined,{class:"report-dossier-tools"});
    const ledger=[["Data","Empenho","Liquidação","Ordem","Unidade","Bruto","Anulações","Líquido"],...rows.map(r=>[isoDate(r.date),r.emp,r.liq||"—",r.order||"—",r.unit||"—",cash(r.gross),cash(r.cancelled),cash(r.gross-r.cancelled)])];
@@ -221,7 +319,8 @@ api.mount=function(){
    button(tools,"PDF / JSON das diárias coletivas",()=>{
     const scope="Diárias coletivas · "+CITY.nome;
     const tables=[summary,breakdown,ledger].map((grid,i)=>({caption:["Distribuição por órgão","Exercícios e cobertura","Empenhos da listagem municipal"][i],rows:grid.map((row,j)=>({header:j===0,cells:row.map(text=>({text:String(text),span:1}))}))}));
-    openDocumentaryReport(panel,scope,true,{schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:city,scope,portal:"https://transparencia-sp.github.io/",globalFilters:{Exercício:selection.year||"Todos",Órgão:selection.org||"Todos",Unidade:selection.unit||"Todas"},controls:[],metrics:[{label:"Registros",value:String(rows.length)},{label:"Empenhos",value:String(count)},{label:"Líquido",value:cash(v.net)}],charts:[],tables,sources:[c.portal,...sources.map(p=>p.source)],notes:[note],lines:[],evidence:{records:rows,captures:sources.map(({source,checkedAt,sourceSha256})=>({source,checkedAt,sourceSha256}))}})
+    for(const [caption,grid] of extra)tables.push({caption,rows:grid.map((row,j)=>({header:j===0,cells:row.map(text=>({text:String(text),span:1}))}))});
+    openDocumentaryReport(panel,scope,true,{schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:CITY.nome,municipalityId:city,scope,portal:"https://transparencia-sp.github.io/",globalFilters:{Período:period,Órgão:selection.org||"Todos",Unidade:selection.unit||"Todas"},controls:[],metrics:[{label:"Registros",value:String(rows.length)},{label:"Empenhos",value:String(count)},{label:"Líquido",value:cash(v.net)}],charts:[],tables,sources:[c.portal,...sources.map(p=>p.source)],notes:comparison?[note,method]:[note],lines:[],evidence:{records:rows,captures:sources.map(({source,checkedAt,sourceSha256})=>({source,checkedAt,sourceSha256}))}})
    });
    const request=add(out,"details");
    add(request,"summary","Preparar pedido de informação para estes empenhos");
@@ -237,6 +336,7 @@ api.mount=function(){
    link(actions,"Portal municipal",c.portal);
    const list=add(out,"details");
    add(list,"summary","Conferir registros e fontes ("+rows.length+")");
+   list.open=!!comparison&&!!selection.month;
    const body=table(list,[...ledger[0],"Fonte"],ledger.slice(1).map(row=>[...row,""]));
    [...body.rows].forEach((tr,i)=>{
     const r=rows[i],y=r.date.slice(0,4);
