@@ -145,55 +145,65 @@
   },
   "checks": {
     "2026-01": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:00.276Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:19:16.954Z",
+      "reason": "fetch failed"
     },
     "2026-02": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:01.356Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:19:38.943Z",
+      "reason": "fetch failed"
     },
     "2026-03": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:02.704Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:20:00.932Z",
+      "reason": "fetch failed"
     },
     "2026-04": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:03.770Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:20:22.919Z",
+      "reason": "fetch failed"
     },
     "2026-05": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:04.792Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:20:44.907Z",
+      "reason": "fetch failed"
     },
     "2026-06": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:06.150Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:21:06.897Z",
+      "reason": "fetch failed"
     },
     "2026-07": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:07.232Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:21:28.886Z",
+      "reason": "fetch failed"
     },
     "2026-08": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:08.553Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:21:50.874Z",
+      "reason": "fetch failed"
     },
     "2026-09": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:09.627Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:22:12.861Z",
+      "reason": "fetch failed"
     },
     "2026-10": {
-      "status": "ok",
-      "at": "2026-12-27T15:25:11.108Z"
+      "status": "indisponivel",
+      "at": "2026-12-28T19:22:34.848Z",
+      "reason": "fetch failed"
     },
     "2026-11": {
       "status": "indisponivel",
-      "at": "2026-12-27T15:25:11.335Z",
-      "reason": "receitas: resposta sem registros"
+      "at": "2026-12-28T19:22:56.838Z",
+      "reason": "fetch failed"
     },
     "2026-12": {
       "status": "indisponivel",
-      "at": "2026-12-27T15:25:11.572Z",
-      "reason": "receitas: resposta sem registros"
+      "at": "2026-12-28T19:23:18.825Z",
+      "reason": "fetch failed"
     }
   },
-  "checkedAt": "2026-12-27T15:25:11.572Z"
+  "checkedAt": "2026-12-28T19:23:18.825Z"
 }
