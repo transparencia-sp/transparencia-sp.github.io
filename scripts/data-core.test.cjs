@@ -155,3 +155,25 @@ test("Conferência diária: separa CNPJ e órgão, mantém sinais, bloqueia data
  const g=a.results.find(x=>x.org==="PREFEITURA"&&x.cnpj==="10558895000138"&&x.reference==="001");assert.deepEqual(g.totals,{net:6500,liq:7000,paid:8000});assert.equal(g.maxLiq,1500);assert.equal(g.closingLiq,500);assert.equal(g.maxPay,1000);assert.equal(g.closingPay,1000);
  for(const z of a.results.filter(x=>x.status==="blocked")){assert.equal(z.maxPay,null);assert.equal(z.days.length,0)}
 });
+
+test("virada de exercício: prioriza registros e bases publicadas, não ano vazio no calendário",async()=>{
+ const db={...pack(2025,1),exercicios:[2025,2026,2027]},publication={months:{"2026-10":{file:"2026-10.json",sha256:"a".repeat(64),despesas:{count:2},receitas:{count:1}}}},baseline={arquivos:[{ano:2025}]},opened=[];
+ assert.deepEqual(C.exerciseCandidates(db,publication,baseline,2027),[2026,2025]);
+ const chosen=await C.startupExercise({db,publication,baseline,now:2027,requested:null,load:async y=>{opened.push(y);if(y===2026)C.replace(db,pack(y,10),y,10)}});
+ assert.equal(chosen,2026);assert.deepEqual(opened,[2026])
+});
+test("ano explícito sem dados não é silenciosamente substituído",async()=>{
+ const db=pack(2026,1),opened=[];
+ const chosen=await C.startupExercise({db,now:2027,requested:"2027",load:async y=>opened.push(y)});
+ assert.equal(chosen,2027);assert.deepEqual(opened,[2027]);assert.equal(C.validExercise("2028",2027),null);assert.equal(C.validExercise("2027abc",2027),null)
+});
+test("publicação indisponível: tenta exercício anterior, ignora manifesto inválido e preserva registros",async()=>{
+ const db=pack(2025,1),opened=[],publication={months:{"2027-01":{file:"2027-01.json",sha256:"broken",despesas:{count:1},receitas:{count:1}},"2026-12":{file:"2026-12.json",sha256:"b".repeat(64),despesas:{count:2},receitas:{count:1}}}};
+ assert.deepEqual(C.exerciseCandidates(db,publication,null,2027),[2026,2025]);
+ assert.equal(await C.startupExercise({db,publication,now:2027,requested:"inválido",load:async y=>opened.push(y)}),2025);assert.deepEqual(opened,[2026,2025])
+});
+test("dados realmente publicados no ano novo passam a ser padrão",async()=>{
+ const db=pack(2027,1);
+ assert.equal(await C.startupExercise({db,now:2027,load:async()=>{}}),2027);
+ assert.equal(await C.startupExercise({db:{despesas:[],receitas:[]},now:2027,load:async()=>{}}),2027)
+});
