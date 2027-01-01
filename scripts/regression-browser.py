@@ -136,6 +136,7 @@ def run(browser,mobile=False):
  context=browser.new_context(viewport={"width":390 if mobile else 1365,"height":844 if mobile else 900},accept_downloads=True)
  context.route("**/*",route);page=context.new_page();errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
  page.goto(base+"/?municipio=mendonca");page.wait_for_function("(version)=>document.querySelector('#status').textContent.includes(version)",arg=version,timeout=120000)
+ assert page.locator("#ano").input_value()=="2026", "O início deve escolher o exercício com dados, não um ano vazio do calendário"
  assert "1/12" in page.locator("#coverageNotice").inner_text()
  assert "Receita − empenho líquido" not in page.locator("#cards").inner_text()
  page.locator("#orgao").select_option("Todos");assert "Receita − empenho líquido" in page.locator("#cards").inner_text()
@@ -364,7 +365,7 @@ def run(browser,mobile=False):
  assert page.locator("[data-case-item]").count()==4
  assert page.locator("#caseSelect option").count()==2
  choose(page,"diarias",mobile)
- page.locator("#ano").select_option("2026");page.locator("#mes").select_option("0");page.locator("#orgao").select_option("Prefeitura")
+ page.locator("#ano").select_option("2026");page.wait_for_function("new URL(location.href).searchParams.get('ano')==='2026'");page.locator("#mes").select_option("0");page.locator("#orgao").select_option("Prefeitura")
  page.locator("#q").fill("")
  page.locator("[data-diarias-table]").wait_for(timeout=15000)
  page.locator("[data-diarias-compare]").get_by_text("José Bonifácio",exact=True).first.wait_for()
