@@ -706,6 +706,9 @@ def run(browser,mobile=False):
  assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
  cp.close();page.unroute(mpatt);page.unroute(ppatt)
  for t in ["receitas","gastos","diarias","folha","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
+ page.goto(base+"/?municipio=mendonca&ano=2025#comparar");page.wait_for_function("(version)=>document.querySelector('#status').textContent.includes(version)",arg=version,timeout=120000)
+ assert page.locator("#ano").input_value()=="2025"
+ assert "cobertura parcial" in page.locator("#compareSec").inner_text()
  assert not errors,errors
  if mobile:assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
  print("PASS", "mobile" if mobile else "desktop", "cobertura, cartões, paginação, CSV integral, CNPJ, relatório/hash, cruzamento, comparação, PNCP parcial/indisponível, busca reversa por valor, caderno privado, 17 seções")
