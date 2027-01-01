@@ -390,4 +390,46 @@ function cumulativeCommitmentAudit(rows,year){
  return {year,examined,excluded,groups:groups.size,evaluable,blocked,reasons,results}
 }
 
-return {cumulativeCommitmentAudit,caseSource,casePayload,caseIsoDate,validateResearchCase,amountCents,valueBounds,reverseExpenseSearch,reversePncpSearch,supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
+
+/* Exercise selection is based on actual records or a published/archived candidate,
+   never on the calendar alone. An explicit valid link always takes precedence. */
+function validExercise(value,now){
+ if(typeof value!=="number"&&!(typeof value==="string"&&/^\d{4}$/.test(value)))return null;
+ const y=Number(value);return Number.isInteger(y)&&y>=2008&&y<=now?y:null
+}
+function loadedExerciseYears(db,now){
+ const years=new Set();
+ for(const kind of ["despesas","receitas"])for(const row of db?.[kind]||[]){
+  const y=validExercise(row?.ano,now);if(y!==null)years.add(y)
+ }
+ return [...years].sort((a,b)=>b-a)
+}
+function exerciseCandidates(db,publication,baseline,now){
+ const years=new Set(loadedExerciseYears(db,now));
+ for(const [key,item] of Object.entries(publication?.months||{})){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)||item?.file!==key+".json"||!/^[a-f0-9]{64}$/.test(item?.sha256||"")||!(item?.despesas?.count>0)||!(item?.receitas?.count>0))continue;
+  const y=validExercise(key.slice(0,4),now);if(y!==null)years.add(y)
+ }
+ for(const item of baseline?.arquivos||[]){
+  const y=validExercise(item?.ano,now);
+  if(y!==null&&!(item?.despesas===0&&item?.receitas===0))years.add(y)
+ }
+ return [...years].sort((a,b)=>b-a)
+}
+async function startupExercise({db,publication,baseline,now,requested,load}){
+ const explicit=validExercise(requested,now);
+ if(explicit!==null){await load(explicit);return explicit}
+ const candidates=exerciseCandidates(db,publication,baseline,now),tried=new Set();
+ // Limit automatic network fallback. Older exercises remain accessible manually.
+ for(const y of candidates.slice(0,2)){
+  tried.add(y);await load(y);
+  if(loadedExerciseYears(db,now).includes(y))return y
+ }
+ const local=loadedExerciseYears(db,now)[0];
+ if(local!==undefined){if(!tried.has(local))await load(local);return local}
+ const fallback=candidates[0]??now;
+ if(!tried.has(fallback))await load(fallback);
+ return fallback
+}
+
+return {validExercise,loadedExerciseYears,exerciseCandidates,startupExercise,cumulativeCommitmentAudit,caseSource,casePayload,caseIsoDate,validateResearchCase,amountCents,valueBounds,reverseExpenseSearch,reversePncpSearch,supplierCsv,supplierCsvSummary,supplierCsvActivity,statewideSnapshot,pncpBuyerMatches,supplierContracts,money,normalize,key,stats,validate,replace,fillMissing,companyId,companyRoot,supplierPayments,supplierMonth,commonSuppliers,samePeriodSupplierChanges,commitmentLedger,stageTimeline,supplierNameKey,supplierSearch,commonAmendmentAuthors,pncpSnapshotQuery};});
