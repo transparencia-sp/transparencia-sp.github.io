@@ -538,7 +538,8 @@ async function checkedBytes(path){const controller=new AbortController(),timer=s
   const nowSP=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"numeric"}).formatToParts(new Date()),yearNow=+nowSP.find(x=>x.type==="year").value,monthNow=+nowSP.find(x=>x.type==="month").value;
   const years=Array.from({length:Math.max(1,yearNow-2024+1)},(_,i)=>String(yearNow-i));
   const year=sel("Exercício do rastreio",years.map(x=>[x,x])),month=sel("Mês do rastreio",[["all","Todos os meses encerrados"],...months.slice(1).map((m,i)=>[String(i+1).padStart(2,"0"),m])]);
-  month.value=String(Math.max(1,monthNow-1)).padStart(2,"0");
+  const defaultTraceYear=()=>{const y=document.getElementById("ano")?.value;return years.includes(y)?y:String(monthNow===1?yearNow-1:yearNow)};
+  year.value=defaultTraceYear();month.value=monthNow===1?(+year.value===yearNow?"all":"12"):String(monthNow-1).padStart(2,"0");
   add(d,"p","O recorte anual pode carregar várias competências. Para uma consulta mais rápida, escolha um mês ou município.",{class:"value-hint"});
   const actions=add(d,"div",undefined,{class:"daily-actions"}),out=add(d,"section");
   let token=0;
@@ -625,7 +626,7 @@ async function checkedBytes(path){const controller=new AbortController(),timer=s
   const go=button(actions,"Rastrear nome nas fontes",run);
   name.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();run()}};
   const explanation=card(d,"Escopo, limitações e contratos públicos","data-trace-method",false);for(const n of traceNotes.slice(2))add(explanation,"p",n);link(explanation,"Consultar licitações e contratos — município atual","?municipio="+city+"#pncp");
-  traceJump=n=>{d.open=true;name.value=n;scope.value="regional";year.value=String(yearNow);month.value="all";invalidate();d.scrollIntoView({block:"start"});name.focus()};
+  traceJump=n=>{d.open=true;name.value=n;scope.value="regional";year.value=defaultTraceYear();month.value="all";invalidate();d.scrollIntoView({block:"start"});name.focus()};
  }
 
  let regionalElement=null,regionalSignature="",regionalJump=null;
