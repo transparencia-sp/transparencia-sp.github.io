@@ -40,7 +40,7 @@ ciclo_con=ciclo_source+"LicitacoesEContratos/?ConectarExercicio=2026&Listagem=Co
 ciclo_det=ciclo_source+"Despesas/?ConectarExercicio=2026&Listagem=DetalhesEmpenhoPorNumeroEmpenho&Empresa=1&intNumeroEmpenho=1&strTipoEmpenho=OR&MostrarFornecedor=True"
 ciclo_gen=ciclo_source+"Despesas/?ConectarExercicio=2026&Listagem=DespesasGerais&Empresa=1&Ano=2026&DiaInicioPeriodo=01&MesInicialPeriodo=01&DiaFinalPeriodo=31&MesFinalPeriodo=12&MostrarFornecedor=True&MostraDadosConsolidado=False&UFParaFiltroCOVID=&MostrarCNPJFornecedor=True&ApenasIDEmpenho=False"
 ciclo_time="2026-12-21T00:00:00Z"
-ciclo_c={"code":"0001/26","contractYear":2026,"cnpj":fixed_id,"name":"NOROMIX TESTE","number":"0001/26","process":"001/26","modality":"Pregão","object":"PAVIMENTAÇÃO TESTE","signed":"2026-01-01","published":"","start":"","originalEnd":"","end":"","cancelled":"","closed":"","amounts":[10000,500,0,8000,0,7000,2500,3500]}
+ciclo_c={"code":"0001/26","contractYear":2026,"cnpj":fixed_id,"name":"NOROMIX TESTE","number":"0001/26","process":"001/26","modality":"Pregão","object":"PAVIMENTAÇÃO TESTE","signed":"2026-01-01","published":"2026-01-03","start":"","originalEnd":"","end":"","cancelled":"","closed":"","amounts":[10000,500,0,8000,0,7000,2500,3500]}
 ciclo_d={"number":"1","type":"OR","cnpj":fixed_id,"date":"2026-01-02","code":"0001/26","reference":"0001/26","term":"","aditId":"","process":"","amount":8000,"unit":"OBRAS","nature":"SERVIÇOS","source":ciclo_det,"sourceSha256":"a"*64,"checkedAt":ciclo_time}
 ciclo_pack={"schema":1,"city":"mendonca","entity":"1","year":2026,"source":ciclo_con,"sourceSha256":"a"*64,"checkedAt":ciclo_time,"sourceCount":1,"excluded":0,"contracts":[ciclo_c],"details":[ciclo_d],"scan":{"source":ciclo_gen,"sourceSha256":"a"*64,"checkedAt":ciclo_time,"sourceCount":2,"candidates":1,"attempted":1,"failed":0}}
 ciclo_bytes=json.dumps(ciclo_pack,ensure_ascii=False,separators=(",",":")).encode()
@@ -704,7 +704,22 @@ def run(browser,mobile=False):
  cm=json.loads(Path(dw.value.path()).read_text());assert cm["evidence"]["tcesp"]["results"][0]["group"]["paid"]==1000
  with cp.expect_download() as dw:cp.get_by_role("button",name="Baixar PDF formatado").click()
  assert Path(dw.value.path()).read_bytes().startswith(b"%PDF-1.4")
- cp.close();page.unroute(mpatt);page.unroute(ppatt)
+ cp.close()
+ page.locator("[data-ciclo-bulk] > summary").click()
+ page.locator("[data-ciclo-bulk-run]").click()
+ page.locator("[data-ciclo-bulk-table] tbody tr").first.wait_for()
+ assert "1/1 contratos com vínculo municipal" in page.locator("[data-ciclo-bulk-status]").inner_text()
+ assert "Pagamento positivo anterior à publicação informada" in page.locator("[data-ciclo-bulk-table]").inner_text()
+ page.get_by_label("Filtrar conciliação contratual").select_option("dates")
+ assert page.locator("[data-ciclo-bulk-table] tbody tr").count()==1
+ with page.expect_download() as dw:page.get_by_role("button",name="CSV da conciliação",exact=True).click()
+ assert len(list(csv.reader(io.StringIO(Path(dw.value.path()).read_text(encoding="utf-8-sig")),delimiter=";")))==2
+ with page.expect_popup() as wp:page.get_by_role("button",name="PDF / JSON da conciliação",exact=True).click()
+ bulk=wp.value;bulk.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
+ with bulk.expect_download() as dw:bulk.get_by_role("button",name="Baixar anexo JSON").click()
+ br=json.loads(Path(dw.value.path()).read_text())["evidence"]["results"][0]
+ assert br["beforePublicationCents"]==1000 and br["matched"]==1 and len(br["beforePublication"])==1
+ bulk.close();page.unroute(mpatt);page.unroute(ppatt)
  for t in ["receitas","gastos","diarias","folha","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
  page.goto(base+"/?municipio=mendonca&ano=2025#comparar");page.wait_for_function("(version)=>document.querySelector('#status').textContent.includes(version)",arg=version,timeout=120000)
  assert page.locator("#ano").input_value()=="2025"
