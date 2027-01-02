@@ -2,7 +2,7 @@
   "schema": 1,
   "city": "mendonca",
   "scope": "documental-seletivo",
-  "reviewedOn": "2027-01-01",
+  "reviewedOn": "2027-01-02",
   "instruments": [
     {
       "id": "7AAGBX",
@@ -39,7 +39,42 @@
           "published": "2026-10-09",
           "eventDate": "2026-12-04",
           "source": "https://diaoficial.com/documento/2636091/DOMSP-E.2026.10.09.3.1.1",
-          "publicationCode": "E.2026.10.09.3.1.1"
+          "publicationCode": "E.2026.10.09.3.1.1",
+          "accountingReferences": [
+            {
+              "commitment": "5395-2026",
+              "event": "Empenhado",
+              "eventDate": "2026-10-02",
+              "amountCents": 13020000,
+              "reviewedOn": "2027-01-02",
+              "instrumentId": "7AAGBX",
+              "process": "081/2026",
+              "funding": "TRANSFERÊNCIAS E CONVÊNIOS FEDERAIS-VINCULADOS",
+              "source": "https://transparencia.tce.sp.gov.br/despesas-fornecedor/detalhe/711516714"
+            },
+            {
+              "commitment": "5399-2026",
+              "event": "Empenhado",
+              "eventDate": "2026-10-02",
+              "amountCents": 50000,
+              "reviewedOn": "2027-01-02",
+              "instrumentId": "7AAGBX",
+              "process": "081/2026",
+              "funding": "TESOURO",
+              "source": "https://transparencia.tce.sp.gov.br/despesas-fornecedor/detalhe/711518203"
+            },
+            {
+              "commitment": "5395-2026",
+              "event": "Reforço",
+              "eventDate": "2026-10-05",
+              "amountCents": 2980000,
+              "reviewedOn": "2027-01-02",
+              "instrumentId": "7AAGBX",
+              "process": "081/2026",
+              "funding": "TRANSFERÊNCIAS E CONVÊNIOS FEDERAIS-VINCULADOS",
+              "source": "https://transparencia.tce.sp.gov.br/despesas-fornecedor/detalhe/711826872"
+            }
+          ]
         },
         {
           "number": "074/2026",
@@ -54,7 +89,20 @@
           "published": "2026-10-09",
           "eventDate": "2026-12-05",
           "source": "https://diaoficial.com/documento/2636091/DOMSP-E.2026.10.09.3.1.1",
-          "publicationCode": "E.2026.10.09.3.1.1"
+          "publicationCode": "E.2026.10.09.3.1.1",
+          "accountingReferences": [
+            {
+              "commitment": "5269-2026",
+              "event": "Empenhado",
+              "eventDate": "2026-09-28",
+              "amountCents": 20000000,
+              "reviewedOn": "2027-01-02",
+              "instrumentId": "7AAGBX",
+              "process": "082/2026",
+              "funding": "TRANSFERÊNCIAS E CONVÊNIOS FEDERAIS-VINCULADOS",
+              "source": "https://transparencia.tce.sp.gov.br/despesas-fornecedor/detalhe/709019874"
+            }
+          ]
         },
         {
           "number": "075/2026",
@@ -69,7 +117,20 @@
           "published": "2026-10-09",
           "eventDate": "2026-12-06",
           "source": "https://diaoficial.com/documento/2636091/DOMSP-E.2026.10.09.3.1.1",
-          "publicationCode": "E.2026.10.09.3.1.1"
+          "publicationCode": "E.2026.10.09.3.1.1",
+          "accountingReferences": [
+            {
+              "commitment": "5271-2026",
+              "event": "Empenhado",
+              "eventDate": "2026-09-28",
+              "amountCents": 9000000,
+              "reviewedOn": "2027-01-02",
+              "instrumentId": "7AAGBX",
+              "process": "083/2026",
+              "funding": "TRANSFERÊNCIAS E CONVÊNIOS FEDERAIS-VINCULADOS",
+              "source": "https://transparencia.tce.sp.gov.br/despesas-fornecedor/detalhe/709015863"
+            }
+          ]
         }
       ]
     }
