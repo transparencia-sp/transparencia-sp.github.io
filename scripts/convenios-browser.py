@@ -22,8 +22,10 @@ with sync_playwright() as p:
   status.wait_for(timeout=30000)
   page.wait_for_function("document.querySelector('[data-convenios-status]').textContent.includes('1 de 1')")
   a=page.locator('[data-convenio-id="7AAGBX"]')
-  assert "R$ 450.000,00" in a.inner_text() and "R$ 450.500,00" in a.inner_text()
-  assert "R$ 0,00" in a.inner_text() and "18/12/2026" in a.inner_text()
+  a.wait_for(state="visible")
+  rendered=" ".join(a.inner_text().split())
+  assert "R$ 450.000,00" in rendered and "R$ 450.500,00" in rendered,rendered
+  assert "R$ 0,00" in rendered and "18/12/2026" in rendered,rendered
   assert a.locator("tbody tr").count()==3 and a.inner_text().count("Não verificado")==3
   assert a.locator('a[href="https://portaldatransparencia.gov.br/convenios/7AAGBX"]').count()==1
   q=page.get_by_role("searchbox",name="Pesquisar convênios federais")
