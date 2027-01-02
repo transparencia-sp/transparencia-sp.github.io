@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "city": "mendonca",
+  "scope": "documental-seletivo",
+  "reviewedOn": "2027-01-01",
+  "instruments": [
+    {
+      "id": "7AAGBX",
+      "originalNumber": "024447/2026",
+      "process": "72031005903202678",
+      "object": "26ª Festa das Nações de Mendonça - SP",
+      "grantor": "Ministério do Turismo — SNPTUR - Convênios",
+      "recipient": "Município de Mendonça",
+      "recipientCnpj": "46935110000146",
+      "situation": "Em execução",
+      "start": "2026-08-31",
+      "end": "2027-06-06",
+      "published": "2026-09-01",
+      "federalCents": 45000000,
+      "counterpartCents": 50000,
+      "releasedCents": 0,
+      "bankOrderCount": 0,
+      "reviewedOn": "2027-01-01",
+      "sourceThrough": "2026-12-18",
+      "source": "https://portaldatransparencia.gov.br/convenios/7AAGBX",
+      "sourceUpdate": "https://portaldatransparencia.gov.br/origem-dos-dados",
+      "capture": "consulta-manual-extrato",
+      "contracts": [
+        {
+          "number": "073/2026",
+          "process": "081/2026",
+          "procedure": "004/2026",
+          "object": "Show Mayck e Lyan",
+          "supplier": "BMW Produções Artísticas Ltda",
+          "cnpj": "32163965000191",
+          "amountCents": 16050000,
+          "municipalPaidCents": null,
+          "signed": "2026-09-24",
+          "published": "2026-10-09",
+          "eventDate": "2026-12-04",
+          "source": "https://diaoficial.com/documento/2636091/DOMSP-E.2026.10.09.3.1.1",
+          "publicationCode": "E.2026.10.09.3.1.1"
+        },
+        {
+          "number": "074/2026",
+          "process": "082/2026",
+          "procedure": "005/2026",
+          "object": "Show Só Pra Contrariar (SPC)",
+          "supplier": "Mineirinho Produções Ltda",
+          "cnpj": "24494845000149",
+          "amountCents": 20000000,
+          "municipalPaidCents": null,
+          "signed": "2026-09-24",
+          "published": "2026-10-09",
+          "eventDate": "2026-12-05",
+          "source": "https://diaoficial.com/documento/2636091/DOMSP-E.2026.10.09.3.1.1",
+          "publicationCode": "E.2026.10.09.3.1.1"
+        },
+        {
+          "number": "075/2026",
+          "process": "083/2026",
+          "procedure": "006/2026",
+          "object": "Show Marcos Paulo e Marcelo",
+          "supplier": "MGMM Produções",
+          "cnpj": "50617346000101",
+          "amountCents": 9000000,
+          "municipalPaidCents": null,
+          "signed": "2026-09-24",
+          "published": "2026-10-09",
+          "eventDate": "2026-12-06",
+          "source": "https://diaoficial.com/documento/2636091/DOMSP-E.2026.10.09.3.1.1",
+          "publicationCode": "E.2026.10.09.3.1.1"
+        }
+      ]
+    }
+  ]
+}
