@@ -32,7 +32,7 @@ function validateSnapshot(p,city,z){
     if(!Array.isArray(c.accountingReferences)||!c.accountingReferences.length||c.accountingReferences.length>50)throw Error("Referências contábeis inválidas");
     const seen=new Set();
     for(const r of c.accountingReferences){
-     if(!r||!/^\d{1,12}-20\d{2}$/.test(r.commitment)||r.event!=="Empenhado"||!date(r.eventDate)||!safeInt(r.amountCents)||!date(r.reviewedOn)||r.reviewedOn>p.reviewedOn||r.instrumentId!==x.id||r.process!==c.process||!text(r.funding)||!/^https:\/\/transparencia\.tce\.sp\.gov\.br\/despesas-fornecedor\/detalhe\/\d+$/.test(r.source)||seen.has(r.source))throw Error("Referência contábil inválida");
+     if(!r||!/^\d{1,12}-20\d{2}$/.test(r.commitment)||!["Empenhado","Reforço"].includes(r.event)||!date(r.eventDate)||!safeInt(r.amountCents)||!date(r.reviewedOn)||r.reviewedOn>p.reviewedOn||r.instrumentId!==x.id||r.process!==c.process||!text(r.funding)||!/^https:\/\/transparencia\.tce\.sp\.gov\.br\/despesas-fornecedor\/detalhe\/\d+$/.test(r.source)||seen.has(r.source))throw Error("Referência contábil inválida");
      seen.add(r.source);
     }
    }
@@ -239,6 +239,9 @@ core.mount=function(){
     ["Contrato","Empenho","Evento / data","Valor","Fonte e referência","Documento TCESP"].forEach(v=>add(tr,"th",v));
     const body=add(t,"tbody");
     for(const r of refs){const line=add(body,"tr");[r.contract,r.commitment,r.event+" · "+fmtDate(r.eventDate),cash(r.amountCents),r.funding+" · Convênio "+r.instrumentId+" · Processo "+r.process].forEach(v=>add(line,"td",v));link(add(line,"td"),"Detalhe conferido em "+fmtDate(r.reviewedOn),r.source)}
+    const byFunding=new Map();
+    for(const r of refs){const v=(byFunding.get(r.funding)||0)+r.amountCents;if(!Number.isSafeInteger(v))throw Error("Total documental fora do intervalo seguro");byFunding.set(r.funding,v)}
+    for(const [funding,value] of byFunding)add(a,"p","Fonte declarada nos eventos conferidos: "+funding+" · "+cash(value)+".");
     add(a,"p","O vínculo do empenho não confirma liquidação, pagamento municipal nem liberação federal.");
    }
    if(x.contracts.length)mountAccounting(a,x,meta.sha256);

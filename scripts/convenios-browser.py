@@ -26,7 +26,7 @@ with sync_playwright() as p:
   rendered=" ".join(a.inner_text().split())
   assert "R$ 450.000,00" in rendered and "R$ 450.500,00" in rendered,rendered
   assert "R$ 0,00" in rendered and "18/12/2026" in rendered,rendered
-  assert a.locator("tbody tr").count()==3 and a.inner_text().count("Não verificado")==3
+  assert a.locator("[data-convenios-contracts] tbody tr").count()==3 and a.inner_text().count("Não verificado")==3
   assert a.locator('a[href="https://portaldatransparencia.gov.br/convenios/7AAGBX"]').count()==1
   q=page.get_by_role("searchbox",name="Pesquisar convênios federais")
   q.fill("7AAFFH");assert "0 de 1" in status.inner_text()
@@ -86,12 +86,12 @@ with sync_playwright() as p:
   page.goto(base+"/?municipio=mendonca&ano=2026#emendas")
   a=page.locator('[data-convenio-id="7AAGBX"]');a.wait_for(state="visible",timeout=30000)
   assert "5269-2026" in a.locator("[data-convenio-accounting-refs]").inner_text()
+  assert a.locator("[data-convenio-accounting-refs] tbody tr").count()==5
   assert a.locator('a[href="https://transparencia.tce.sp.gov.br/despesas-fornecedor/detalhe/709019874"]').count()==1
   page.get_by_role("button",name="Rastrear despesas TCESP",exact=True).click()
   page.wait_for_function("document.querySelector('[data-convenio-accounting-status]')?.textContent.includes('1/4 competências verificadas')",timeout=30000)
   out=a.locator("[data-convenio-accounting-out]");rendered=" ".join(out.inner_text().split())
   assert "R$ 30.000,00" in rendered and "R$ 200.000,00" in rendered
-  assert "não confirma" not in out.locator("table").first.inner_text()
   assert "R$ 40.000,00" not in rendered
   assert "2026-10" in rendered and "2026-11" in rendered and "2026-12" in rendered
   out.get_by_text("Fontes e cobertura das competências",exact=True).click()

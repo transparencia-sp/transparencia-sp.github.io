@@ -50,3 +50,12 @@ test("candidate accounting is exact-CNPJ, Prefeitura only, signed and grouped on
  const none=results.find(g=>g.cnpj===cs[2].cnpj);assert.equal(none.records.length,0);assert.equal(none.covered,1);
  assert(C.accountingCandidates(cs,[packs[1]],D).every(g=>g.totals===null));
 });
+test("five documented commitment events reconcile the funding classification, not cash transfer",()=>{
+ const x=snapshot.instruments[0],refs=x.contracts.flatMap(c=>c.accountingReferences);
+ assert.equal(refs.length,5);
+ assert.equal(refs.filter(r=>r.event==="Reforço").length,1);
+ assert.equal(refs.filter(r=>r.funding==="TESOURO").reduce((s,r)=>s+r.amountCents,0),50000);
+ assert.equal(refs.filter(r=>r.funding==="TRANSFERÊNCIAS E CONVÊNIOS FEDERAIS-VINCULADOS").reduce((s,r)=>s+r.amountCents,0),45000000);
+ for(const c of x.contracts)assert.equal(c.accountingReferences.reduce((s,r)=>s+r.amountCents,0),c.amountCents);
+ assert(x.contracts.every(c=>c.municipalPaidCents===null));assert.equal(x.releasedCents,0);
+});
