@@ -38,7 +38,7 @@ with sync_playwright() as p:
    with page.expect_download() as dw:page.get_by_role("button",name="Baixar registro documental (JSON)").click()
    artifact=json.loads(Path(dw.value.path()).read_text())
    assert artifact["sha256"]==hashlib.sha256((root/"updates/convenios/mendonca.json").read_bytes()).hexdigest()
-   with page.expect_popup() as pop:page.get_by_role("button",name="Gerar relatório PDF / JSON").click()
+   with page.expect_popup() as pop:a.get_by_role("button",name="Gerar PDF / JSON deste convênio",exact=True).click()
    report=pop.value;report.get_by_role("button",name="Baixar anexo JSON").wait_for()
    assert "18/12/2026" in report.locator("body").inner_text()
    with report.expect_download() as dp:report.get_by_role("button",name="Baixar PDF formatado").click()
