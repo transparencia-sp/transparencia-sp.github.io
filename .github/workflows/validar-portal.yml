@@ -6,6 +6,8 @@ on:
       - 'app.js'
       - 'diarias.js'
       - 'folha.js'
+      - 'convenios.js'
+      - 'updates/convenios/**'
       - 'ciclo.js'
       - 'ciclo-radar.js'
       - 'obras.js'
@@ -54,6 +56,8 @@ jobs:
           node --check app.js
           node --check diarias.js
           node --check folha.js
+          node --check convenios.js
+          node --test scripts/convenios.test.cjs
           node --check ciclo.js
           node --check ciclo-radar.js
           node --check obras.js
@@ -84,4 +88,6 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Testar navegação com dados sintéticos (desktop e celular)
-        run: python3 scripts/regression-browser.py
+        run: |
+          python3 scripts/regression-browser.py
+          python3 scripts/convenios-browser.py
