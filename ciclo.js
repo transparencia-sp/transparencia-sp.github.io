@@ -36,7 +36,46 @@ function tceGroup(rows,y,d,companyId,ledger){
  if(g.length!==1||!d.date||!g[0].events.some(e=>e.event==="Empenhado"&&e.cents>0&&e.iso===d.date))return null;
  const x=g[0];return {org:x.org,reference:ref,net:x.net,liq:x.liq,paid:x.paid,events:x.events};
 }
-const core={contractUrl,detailUrl,generalUrl,labels,validateManifest,validatePack,search,links,tceGroup,sum};
+
+/* Reconcile the selected contracts without double assigning a TCESP group. */
+function reconcileContracts(pack,rows,selected,companyId,ledger){
+ const key=(a,b)=>JSON.stringify([a,b]),ref=(d)=>key(d.number+"-"+pack.year,d.cnpj),details=new Map(),counts=new Map(),index=new Map();
+ for(const d of pack.details){
+  const k=key(d.code,d.cnpj),r=ref(d);if(!details.has(k))details.set(k,[]);
+  details.get(k).push(d);counts.set(r,(counts.get(r)||0)+1)
+ }
+ for(const x of rows){
+  if(+x.ano!==pack.year||!/PREFEITURA/.test(String(x.orgao).toUpperCase()))continue;
+  const id=companyId(x.fornecedorId);if(!id)continue;
+  const k=key(String(x.empenho).trim(),id);if(!index.has(k))index.set(k,[]);index.get(k).push(x)
+ }
+ const add=(a,b)=>{const n=a+b;if(!num(n))throw Error("Total em centavos inválido");return n},seen=new Set();
+ return selected.map(c=>{
+  const k=key(c.code,c.cnpj);if(seen.has(k))throw Error("Contrato repetido");seen.add(k);
+  const ds=details.get(k)||[],results=[],positive=[],dated=[];
+  let net=0,liq=0,paid=0,matched=0,ambiguous=0;
+  for(const d of ds){
+   const r=ref(d);let group=null,reason;
+   if(counts.get(r)!==1){ambiguous++;reason="Número/CNPJ repetido em detalhes municipais"}
+   else{group=tceGroup(index.get(r)||[],pack.year,d,companyId,ledger);reason=group?"Correspondência confirmada":"Sem correspondência inequívoca"}
+   results.push({detail:d,group,reason});if(!group)continue;
+   matched++;net=add(net,group.net);liq=add(liq,group.liq);paid=add(paid,group.paid);
+   for(const e of group.events)if(e.event==="Valor Pago"&&e.cents>0){
+    const event={reference:group.reference,type:d.type,date:e.iso,month:e.month,cents:e.cents};positive.push(event);if(e.iso)dated.push(event)
+   }
+  }
+  const pub=c.published&&validDate(c.published)?c.published:null,sign=c.signed&&validDate(c.signed)?c.signed:null;
+  const beforePublication=pub?dated.filter(e=>e.date<pub):[],beforeSignature=sign?dated.filter(e=>e.date<sign):[],flags=[];
+  if(beforePublication.length)flags.push("Pagamento positivo anterior à publicação informada");
+  if(beforeSignature.length)flags.push("Pagamento positivo anterior à assinatura informada");
+  if(positive.length&&!pub)flags.push("Publicação não informada na fotografia");
+  if(positive.length!==dated.length)flags.push("Pagamento positivo sem data válida");
+  if(!ds.length)flags.push("Sem vínculo municipal localizado");else if(matched<ds.length)flags.push("Conciliação parcial ou não confirmada");
+  return {contract:c,details:ds.length,matched,ambiguous,net:matched?net:null,liq:matched?liq:null,paid:matched?paid:null,positiveCount:positive.length,undated:positive.length-dated.length,firstPaid:dated.map(e=>e.date).sort()[0]||null,beforePublication,beforeSignature,beforePublicationCents:pub&&dated.length?beforePublication.reduce((s,e)=>add(s,e.cents),0):null,flags,results}
+ }).sort((a,b)=>Number(b.beforePublication.length>0)-Number(a.beforePublication.length>0)||Number(b.beforeSignature.length>0)-Number(a.beforeSignature.length>0)||(b.beforePublicationCents||0)-(a.beforePublicationCents||0)||Number(b.matched>0)-Number(a.matched>0)||a.contract.code.localeCompare(b.contract.code,"pt-BR",{numeric:true}));
+}
+
+const core={contractUrl,detailUrl,generalUrl,labels,validateManifest,validatePack,search,links,tceGroup,reconcileContracts,sum};
 if(typeof module==="object"&&module.exports){module.exports=core;return}
 root.MunicipalCiclo=core;
 core.mount=function(){
@@ -54,7 +93,7 @@ core.mount=function(){
  const run=btn(controls,"Carregar contratos municipais",load,{"data-ciclo-run":""});
  const sources=add(host,"p");const official=link(sources,"Abrir JSON oficial dos contratos",contractUrl(+year.value));add(sources,"span"," · ");link(sources,"Documentação das APIs municipais",base+"/versaoJson/DadosAbertos/");
  const status=add(host,"p","Escolha o exercício e carregue a fotografia publicada.",{role:"status","data-ciclo-status":""}),out=add(host,"div");
- const notes=["Fotografia do exercício consultado: a fonte pode retornar contratos de anos anteriores. Não somar fotografias de exercícios diferentes.", "Valores separados conforme os campos da Prefeitura. Aditado é o montante acumulado informado, não a lista dos instrumentos aditivos. Campo vazio não equivale a zero. Valor original + aditado só é calculado quando ambos são informados.", "O vínculo municipal exige igualdade do código detalhado de contrato e do CNPJ completo, no detalhe oficial do empenho. Não é inferido por nome, valor, objeto ou vigência.", "Conferência TCESP exige número-exercício, CNPJ, órgão Prefeitura e coincidência da data de empenho positivo. Não atribui todo o pagamento do fornecedor a um contrato.", "Em capturas manuais no navegador, o SHA-256 da fonte corresponde ao texto JSON exibido; na coleta automática, aos bytes HTTP. O hash da fotografia publicada é sempre calculado sobre o arquivo projetado.", "Meses verificados são arquivos publicados com hash e totais conferidos; não certificam completude. Sem confirmação, não se calcula pagamento do contrato. Restos a pagar de outros exercícios não são agregados.", "Saldo negativo ou diferença entre fontes é motivo para solicitar documentos, não comprovação de dano ou irregularidade."];
+ const notes=["Fotografia do exercício consultado: a fonte pode retornar contratos de anos anteriores. Não somar fotografias de exercícios diferentes.", "Valores separados conforme os campos da Prefeitura. Aditado é o montante acumulado informado, não a lista dos instrumentos aditivos. Campo vazio não equivale a zero. Valor original + aditado só é calculado quando ambos são informados.", "O vínculo municipal exige igualdade do código detalhado de contrato e do CNPJ completo, no detalhe oficial do empenho. Não é inferido por nome, valor, objeto ou vigência.", "Conferência TCESP exige número-exercício, CNPJ, órgão Prefeitura e coincidência da data de empenho positivo. Número/CNPJ repetido em detalhes municipais fica bloqueado para evitar dupla atribuição. Não atribui todo o pagamento do fornecedor a um contrato.", "Em capturas manuais no navegador, o SHA-256 da fonte corresponde ao texto JSON exibido; na coleta automática, aos bytes HTTP. O hash da fotografia publicada é sempre calculado sobre o arquivo projetado.", "Meses verificados são arquivos publicados com hash e totais conferidos; não certificam completude. Sem confirmação, não se calcula pagamento do contrato. Restos a pagar de outros exercícios não são agregados.", "Saldo negativo ou diferença entre fontes é motivo para solicitar documentos, não comprovação de dano ou irregularidade."];
  const method=add(host,"details");add(method,"summary","Metodologia, cobertura e limites");notes.forEach(n=>add(method,"p",n));
  const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
  async function get(path){const c=new AbortController(),timer=setTimeout(()=>c.abort(),30000);try{const r=await fetch(path,{cache:"no-store",credentials:"same-origin",signal:c.signal});if(!r.ok)throw Error("HTTP "+r.status);const raw=await r.arrayBuffer();return {data:JSON.parse(new TextDecoder().decode(raw)),sha:await digest(raw)}}finally{clearTimeout(timer)}}
@@ -63,6 +102,12 @@ core.mount=function(){
  let p=null,meta=null,catalog=null,lastFailure=null,rev=0,page=0,detailRev=0;const tceCache=new Map();
  const reset=()=>{rev++;detailRev++;p=meta=null;out.replaceChildren();official.href=contractUrl(+year.value);status.textContent="Exercício alterado; carregue a fotografia.";run.disabled=false};
  year.onchange=reset;q.oninput=mode.onchange=()=>{page=0;if(p)draw()};
+ // Prefer the most recent available photograph, but never change a user selection.
+ get("updates/ciclo/mendonca/manifest.json").then(r=>{
+  if(rev!==0)return;const m=validateManifest(r.data),available=Object.keys(m.years).map(Number).filter(y=>[...year.options].some(o=>+o.value===y)).sort((a,b)=>b-a),global=+document.getElementById("ano")?.value;
+  if(available.length){year.value=String(available.includes(global)?global:available[0]);official.href=contractUrl(+year.value);status.textContent="Fotografia disponível para "+year.value+". Carregue para consultar."}
+ }).catch(()=>{});
+
  async function load(){const token=++rev;detailRev++;p=null;out.replaceChildren();run.disabled=true;status.textContent="Verificando catálogo e fotografia municipal…";try{const y=+year.value,m=validateManifest((await get("updates/ciclo/mendonca/manifest.json")).data),z=m.years[y];if(!z)throw Error("Sem fotografia válida para o exercício");const b=await get("updates/ciclo/mendonca/"+z.file+"?sha="+z.sha256);if(b.sha!==z.sha256)throw Error("SHA-256 divergente");const v=validatePack(b.data,y,z,TCESPData.companyId);if(token!==rev)return;p=v;meta=z;catalog=m;lastFailure=m.failures?.[y]||null;page=0;draw();}catch(e){if(token===rev)status.textContent="Fotografia indisponível: "+e.message+". Utilize a fonte oficial acima; indisponibilidade não significa zero contratos."}finally{if(token===rev)run.disabled=false}}
  const csv=(name,rows)=>download(name,"\ufeff"+rows.map(r=>r.map(csvQuote).join(";")).join("\n"),"text/csv;charset=utf-8");
  const head=["Contrato","Ano do contrato","Fornecedor","CNPJ","Objeto","Valor original","Aditado acumulado","Empenhado no exercício","Liquidado no exercício","Saldo a empenhar","Saldo a liquidar","Vínculos municipais localizados"];
@@ -75,7 +120,46 @@ core.mount=function(){
  if(root.ObrasObservatorio){const obrasHost=document.createElement("div");out.prepend(obrasHost);root.ObrasObservatorio.render({host:obrasHost,pack:p,meta,get,open:c=>{detail(c,panel);panel.scrollIntoView({block:"start",behavior:"smooth"})},add,btn,cash,table,rt,csv});}
  if(root.FinanceTrace&&p.year===2026){const financeHost=document.createElement("div");out.prepend(financeHost);root.FinanceTrace.render({host:financeHost,pack:p,meta,get,open:c=>detail(c,panel),tce,add,btn,cash,table,rt,csv});}
  if(root.CicloRadar){const radarHost=document.createElement("div");out.prepend(radarHost);root.CicloRadar.render({host:radarHost,pack:p,meta,catalog,get,open:c=>detail(c,panel),add,btn,cash,table,rt,csv});}
+ const bulkHost=add(out,"div");out.prepend(bulkHost);bulkAudit(bulkHost,list,p,meta,c=>detail(c,panel));
  }
+
+ function bulkAudit(target,list,pack,z,open){
+  const box=add(target,"details",undefined,{"data-ciclo-bulk":"",class:"audit-section"});add(box,"summary","Conciliação em lote e sequência de datas");
+  add(box,"p","Confira os contratos do recorte pesquisado. O cruzamento exige vínculos municipais explícitos e registros TCESP verificados; datas declaradas não substituem os documentos de publicação.");
+  const status=add(box,"p",list.length+" contrato(s) no recorte. Execute a conferência.",{role:"status","data-ciclo-bulk-status":""});
+  const controls=add(box,"div",undefined,{class:"report-dossier-tools"}),run=btn(controls,"Conferir contratos do recorte",execute,{"data-ciclo-bulk-run":""}),label=add(controls,"label","Exibir "),filter=add(label,"select",undefined,{"aria-label":"Filtrar conciliação contratual"}),dest=add(box,"div");
+  for(const [v,l] of [["all","Todos"],["dates","Pagamento anterior à data declarada"],["nodat","Publicação/data ausente"],["missing","Conciliação parcial ou não confirmada"],["matched","Com lançamento conciliado"]])add(filter,"option",l,{value:v});
+  filter.disabled=true;let checked=null,at=0;const query=q.value,scope=mode.value;
+  const heads=["Contrato","Fornecedor","CNPJ","Assinatura","Publicação informada","Vínculos","Conciliados","Empenho líquido localizado","Liquidado localizado","Pago líquido localizado","Primeiro pagamento positivo datado","Positivos anteriores à publicação","Sinais de conferência"];
+  const cells=x=>[x.contract.code,x.contract.name,x.contract.cnpj,x.contract.signed||"Não informada",x.contract.published||"Não informada",x.details,x.matched,cash(x.net),cash(x.liq),cash(x.paid),x.firstPaid||"Não localizado",cash(x.beforePublicationCents),x.flags.join(" · ")||"Nenhum dos critérios de data localizado"];
+  const rules=["Vínculos exigem código contratual e CNPJ completo no detalhe municipal, além de número-exercício, CNPJ, Prefeitura e data de empenho positivo no TCESP. Número/CNPJ repetido em detalhes municipais impede conciliação, mesmo fora do filtro escolhido.", "Datas são as informadas pelas fontes. Somente lançamentos positivos com data válida estritamente anterior à assinatura ou à publicação declaradas são sinalizados; não há inferência de ordem no mesmo dia. Estornos são preservados no pago líquido, mas não deduzidos dos valores positivos sinalizados.", "Campo de publicação vazio ou divergente exige conferência documental; não comprova que o contrato não foi publicado nem que houve irregularidade. Lacunas de competências ou detalhes não equivalem a zero; valores não representam toda a execução contratual."];
+  const view=()=>checked.results.filter(x=>filter.value==="all"||filter.value==="dates"&&(x.beforePublication.length||x.beforeSignature.length)||filter.value==="nodat"&&(x.undated||x.positiveCount&&!x.contract.published)||filter.value==="missing"&&(!x.details||x.matched<x.details)||filter.value==="matched"&&x.matched>0);
+  filter.onchange=()=>{at=0;if(checked)display()};
+  async function execute(){
+   run.disabled=true;filter.disabled=true;checked=null;dest.replaceChildren();status.textContent="Verificando as competências TCESP…";
+   try{
+    const v=await tce(pack.year);if(!box.isConnected)return;
+    const results=reconcileContracts(pack,v.rows,list,TCESPData.companyId,TCESPData.commitmentLedger);checked={cov:v.cov,results};
+    status.textContent=v.cov.filter(x=>x.status==="Verificada").length+"/12 competências TCESP verificadas · "+results.filter(x=>x.details).length+"/"+results.length+" contratos com vínculo municipal · "+results.filter(x=>x.matched).length+" com lançamento conciliado · "+results.filter(x=>x.beforePublication.length||x.beforeSignature.length).length+" com data anterior à assinatura/publicação informada.";
+    filter.disabled=false;at=0;display()
+   }catch(e){if(box.isConnected)status.textContent="Conciliação indisponível: "+e.message}finally{if(box.isConnected)run.disabled=false}
+  }
+  function display(){
+   dest.replaceChildren();const rows=view(),bar=add(dest,"div",undefined,{class:"report-dossier-tools"}),prev=btn(bar,"Anterior",()=>{at--;display()}),next=btn(bar,"Próxima",()=>{at++;display()});
+   prev.disabled=at===0;next.disabled=(at+1)*20>=rows.length;add(bar,"span",rows.length?(at*20+1)+"–"+Math.min(rows.length,(at+1)*20)+" de "+rows.length:"Nenhum contrato");
+   btn(bar,"CSV da conciliação",()=>csv("conciliacao-contratual-"+pack.year+".csv",[heads,...rows.map(cells)]));
+   const error=add(dest,"p","",{role:"status"});
+   const reportButton=btn(bar,"PDF / JSON da conciliação",()=>{
+    if(rows.length>500||rows.reduce((n,x)=>n+x.results.length,0)>2000){error.textContent="Refine o filtro para gerar o relatório (até 500 contratos e 2.000 vínculos). O CSV contém todos os contratos do filtro.";return}
+    const sources=[pack.source,"https://transparencia.tce.sp.gov.br/municipio/mendonca/"+pack.year+"/despesas",...new Set(rows.flatMap(x=>x.results.map(d=>d.detail.source)))];
+    const tables=[rt("Conciliação dos contratos",heads,rows.map(cells)),rt("Cobertura TCESP",["Competência","Situação","SHA-256"],checked.cov.map(v=>[v.key,v.status,v.sha256||"—"])),rt("Pagamentos positivos anteriores às datas declaradas",["Contrato","Empenho","Tipo","Data registrada","Valor","Antes de"],rows.flatMap(x=>[...x.beforePublication.map(e=>[x.contract.code,e.reference,e.type,e.date,cash(e.cents),"Publicação"]),...x.beforeSignature.map(e=>[x.contract.code,e.reference,e.type,e.date,cash(e.cents),"Assinatura"])]))];
+    openDocumentaryReport(box,"Conciliação contratual em lote — "+pack.year,true,{schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:"Mendonça",municipalityId:"mendonca",scope:"Conciliação contratual em lote",portal:location.origin,globalFilters:{Exercício:String(pack.year),Pesquisa:query||"Todos",Recorte:scope,Exibição:filter.selectedOptions[0]?.textContent||filter.value},controls:[],metrics:[{label:"Contratos no filtro",value:String(rows.length)},{label:"Com lançamento conciliado",value:String(rows.filter(x=>x.matched).length)}],charts:[],tables,sources,notes:rules,evidence:{municipal:{year:pack.year,source:pack.source,sourceSha256:pack.sourceSha256,checkedAt:pack.checkedAt,sha256:z.sha256,scan:pack.scan},coverage:checked.cov,results:rows},lines:[status.textContent]})
+   });reportButton.disabled=!rows.length;
+   const show=rows.slice(at*20,(at+1)*20),body=table(dest,[...heads,"Detalhe"],show.map(x=>[...cells(x),""]),"data-ciclo-bulk-table");[...body.rows].forEach((tr,i)=>btn(tr.cells[heads.length],"Abrir trilha",()=>open(show[i].contract)));
+   table(dest,["Competência","Situação"],checked.cov.map(x=>[x.key,x.status]),"data-ciclo-bulk-coverage");const method=add(dest,"details");add(method,"summary","Critérios e limitações");rules.forEach(v=>add(method,"p",v))
+  }
+ }
+
  async function tce(y){
  if(!tceCache.has(y))tceCache.set(y,(async()=>{const cov=[],rows=[],months=Array.from({length:12},(_,i)=>TCESPData.key(y,i+1));let m;try{m=root.MunicipalFolha.validateTraceManifest((await get("updates/mendonca/manifest.json")).data,"mendonca")}catch{return {cov:months.map(key=>({key,status:"Catálogo indisponível"})),rows}}
  const queue=[...months];await Promise.all(Array.from({length:3},async()=>{while(queue.length){const k=queue.shift(),z=m.months[k];if(!z){cov.push({key:k,status:"Sem competência"});continue}try{const b=await get("updates/mendonca/"+z.file+"?sha="+z.sha256);if(b.sha!==z.sha256)throw Error("Hash");const v=TCESPData.validate(b.data,y,+k.slice(5),z);rows.push(...v.despesas);cov.push({key:k,status:"Verificada",sha256:z.sha256,checkedAt:z.checkedAt||z.publishedAt})}catch{cov.push({key:k,status:"Falha de verificação"})}}}));return {cov:cov.sort((a,b)=>a.key.localeCompare(b.key)),rows}})().catch(e=>{tceCache.delete(y);throw e}));return tceCache.get(y);
@@ -88,7 +172,7 @@ core.mount=function(){
  add(panel,"p",ds.length?ds.length+" detalhe(s) disponíveis. A varredura é parcial; não representa todos os empenhos deste contrato.":"Nenhum vínculo explícito localizado no lote publicado; confira o documento oficial.");
  const tStatus=add(panel,"p","Conferência TCESP ainda não executada.",{role:"status","data-ciclo-tce-status":""}),tOut=add(panel,"div");let checked=null;
  const report=btn(panel,"PDF / JSON da trilha",()=>{const sources=[pack.source,...ds.map(d=>d.source)];const tables=[rt("Dados do contrato",["Campo","Informação"],fields),rt("Vínculos municipais",dtHeads.slice(0,6),dtRows.map(x=>x.slice(0,6)))];if(checked){tables.push(rt("Conferência TCESP",["Empenho","Situação","Empenho líquido","Liquidado","Pago"],checked.summary),rt("Cobertura TCESP",["Competência","Situação","SHA-256"],checked.cov.map(v=>[v.key,v.status,v.sha256||"—"])));sources.push("https://transparencia.tce.sp.gov.br/municipio/mendonca/"+pack.year+"/despesas")}openDocumentaryReport(panel,"Trilha contratual — "+c.code,true,{schema:1,generatedAt:new Date().toISOString(),portalVersion:APP_VERSION,municipality:"Mendonça",municipalityId:"mendonca",scope:"Trilha contratual — "+c.code,portal:location.origin,globalFilters:{Exercício:String(pack.year),Contrato:c.code,CNPJ:c.cnpj},controls:[],metrics:[{label:"Valor original",value:cash(c.amounts[0])},{label:"Aditado informado",value:cash(c.amounts[1])},{label:"Vínculos municipais",value:String(ds.length)}],charts:[],tables,sources,notes,evidence:{contract:c,details:ds,scan:pack.scan,municipal:{source:pack.source,sourceSha256:pack.sourceSha256,sourceCapture:pack.sourceCapture||"http-response-bytes",sourceCaptureUrl:pack.sourceCaptureUrl||pack.source,checkedAt:pack.checkedAt,sha256:z.sha256},tcesp:checked},lines:[tStatus.textContent]})},{"data-ciclo-report":""});
- const runT=btn(panel,"Conferir empenhos, liquidações e pagamentos no TCESP",async()=>{runT.disabled=true;report.disabled=true;tStatus.textContent="Verificando competências mensais TCESP…";try{const v=await tce(pack.year);if(token!==detailRev)return;const results=ds.map(d=>({detail:d,group:tceGroup(v.rows,pack.year,d,TCESPData.companyId,TCESPData.commitmentLedger)}));const summary=results.map(x=>[x.detail.number,x.group?"Conferido: CNPJ, órgão, número e data":"Sem correspondência inequívoca",cash(x.group?.net),cash(x.group?.liq),cash(x.group?.paid)]);checked={cov:v.cov,results,summary};tStatus.textContent=v.cov.filter(x=>x.status==="Verificada").length+"/12 competências verificadas · "+results.filter(x=>x.group).length+"/"+ds.length+" vínculos conciliáveis. Valores dos lançamentos localizados, não execução integral do contrato.";
+ const runT=btn(panel,"Conferir empenhos, liquidações e pagamentos no TCESP",async()=>{runT.disabled=true;report.disabled=true;tStatus.textContent="Verificando competências mensais TCESP…";try{const v=await tce(pack.year);if(token!==detailRev)return;const results=reconcileContracts(pack,v.rows,[c],TCESPData.companyId,TCESPData.commitmentLedger)[0].results;const summary=results.map(x=>[x.detail.number,x.group?"Conferido: CNPJ, órgão, número e data":x.reason,cash(x.group?.net),cash(x.group?.liq),cash(x.group?.paid)]);checked={cov:v.cov,results,summary};tStatus.textContent=v.cov.filter(x=>x.status==="Verificada").length+"/12 competências verificadas · "+results.filter(x=>x.group).length+"/"+ds.length+" vínculos conciliáveis. Valores dos lançamentos localizados, não execução integral do contrato.";
  tOut.replaceChildren();const rows=table(tOut,["Empenho","Situação","Empenho líquido","Liquidado","Pago","Eventos"],summary.map(x=>[...x,""]),"data-ciclo-tce");[...rows.rows].forEach((tr,i)=>{const g=results[i].group;if(g)btn(tr.cells[5],"Ver eventos",()=>{const dest=add(tOut,"div");table(dest,["Competência","Data informada","Evento","Valor"],g.events.map(e=>[TCESPData.key(pack.year,e.month),e.date,e.event,cash(e.cents)]));btn(dest,"Fechar eventos",()=>dest.remove())})});table(tOut,["Competência","Situação"],v.cov.map(x=>[x.key,x.status]),"data-ciclo-coverage");
  btn(tOut,"CSV dos eventos TCESP confirmados",()=>csv("trilha-"+c.code.replace("/","-")+".csv",[["Contrato","Empenho","CNPJ","Órgão","Competência","Data","Evento","Valor"],...results.flatMap(x=>x.group?x.group.events.map(e=>[c.code,x.group.reference,c.cnpj,x.group.org,TCESPData.key(pack.year,e.month),e.date,e.event,cash(e.cents)]):[])]));
  }catch(e){if(token===detailRev)tStatus.textContent="Conferência indisponível: "+e.message}finally{if(token===detailRev){runT.disabled=false;report.disabled=false}}},{"data-ciclo-tce-run":""});runT.disabled=!ds.length;
