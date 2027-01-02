@@ -127,6 +127,10 @@ def update(y,batch=28):
     except Exception as e:
         m["failures"][str(y)]={"checkedAt":now(),"reason":type(e).__name__};write(index,m)
         print(f"::warning::{y}: contratos indisponíveis ({type(e).__name__}); última base preservada");return False
+def historical_years(y):
+    # Scan the three previous years with a smaller daily batch; previously
+    # backfill refreshed the contracts but never collected their commitments.
+    return range(y-1,max(2023,y-4),-1)
 def self_test():
     row=dict(EMPRESA="1",ENTIDADE="PREFEITURA MUNICIPAL DE MENDONCA",CODIGO="0001/26",ANO="2026",INSMF="10.558.895/0001-38",VALCON="100,50",ADITADO="-1,25",EMPENHADO="",LIQUIDADO="40",FORNECEDOR="EMPRESA 12345678901")
     a,n=contracts([row,{**row,"INSMF":"12345678901"}],2026);assert n==1 and a[0]["amounts"][:4]==[10050,-125,None,None] and "12345678901" not in a[0]["name"]
@@ -137,6 +141,8 @@ def self_test():
         try:fn()
         except ValueError:pass
         else:raise AssertionError("entrada inválida aceita")
+    assert list(historical_years(2027))==[2026,2025,2024]
+    assert list(historical_years(2025))==[2024]
     print("ciclo: autoteste OK")
 if __name__=="__main__":
     a=argparse.ArgumentParser();a.add_argument("--self-test",action="store_true");a.add_argument("--backfill",action="store_true");args=a.parse_args()
@@ -144,5 +150,5 @@ if __name__=="__main__":
     else:
         y=dt.datetime.now(ZoneInfo("America/Sao_Paulo")).year;ok=update(y)
         if args.backfill:
-            for year in range(y-1,max(2023,y-3),-1):ok=update(year,0) and ok
+            for year in historical_years(y):ok=update(year,8) and ok
         if not ok:raise SystemExit(1)
