@@ -27,3 +27,16 @@ t('bulk never treats missing source data or publication as zero or as a date vio
  a.equal(x.paid,6000);a.equal(x.beforePublicationCents,null);a.equal(x.beforePublication.length,0);a.ok(x.flags.includes("Publicação não informada na fotografia"));
  const y0=C.reconcileContracts(p,[],[c],D.companyId,D.commitmentLedger)[0];a.equal(y0.paid,null);a.equal(y0.matched,0);a.equal(y0.beforePublicationCents,null)
 });
+
+t('works snapshot contributes explicit references with separate provenance and no inflation of primary scan',()=>{
+ const x={...d,number:"2",source:{url:C.detailUrl(y,"2","OR"),sourceSha256:h,checkedAt:time,capture:"browser-rendered-json"}},trace={year:y,city:"mendonca",entity:"1",scope:"Obras",checkedAt:time,details:[x]},info={file:"rastreamento-2026.json",sha256:h};
+ const merged=C.withWorksDetails(p,trace,info);
+ a.equal(merged.details.length,1);a.equal(merged.scan,p.scan);a.equal(merged.supplement.linked,1);a.equal(merged.supplement.sha256,h);a.equal(C.links(merged,c).length,2);a.equal(C.links(merged,c)[1].supplement,"obras-2026");
+ const rr=[r,{...r,empenho:"2-2026"},{...r,empenho:"2-2026",evento:"Valor Pago",valor:21}];a.equal(C.reconcileContracts(merged,rr,[c],D.companyId,D.commitmentLedger)[0].matched,2)
+});
+t('complementary captures deduplicate identical identities and block divergent identities',()=>{
+ const source={url:d.source,sourceSha256:h,checkedAt:time,capture:"browser-rendered-json"},trace={year:y,city:"mendonca",entity:"1",scope:"Obras",checkedAt:time,details:[{...d,source}]},info={file:"rastreamento-2026.json",sha256:h};
+ const same=C.withWorksDetails(p,trace,info);a.equal(same.analysisDetails.length,1);a.equal(same.supplement.duplicated,1);
+ const different=C.withWorksDetails(p,{...trace,details:[{...d,date:"2026-01-02",source}]},info);
+ a.equal(different.supplement.conflicts,1);a.equal(C.reconcileContracts(different,[r],[c],D.companyId,D.commitmentLedger)[0].matched,0)
+});
