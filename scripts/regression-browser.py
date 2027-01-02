@@ -572,6 +572,7 @@ def run(browser,mobile=False):
  page.locator("[data-ciclo-run]").click()
  page.locator("[data-ciclo-results] tbody tr").wait_for()
  assert "1 de 1 contratos PJ" in page.locator("[data-ciclo-status]").inner_text()
+ assert "Complemento documental de obras de 2026" in page.locator("[data-ciclo-status]").inner_text()
  page.locator("[data-regional-history] > summary").click()
  page.locator("[data-history-table] tbody tr").first.wait_for(timeout=30000)
  assert page.locator("[data-history-table] tbody tr").count()==17
@@ -717,7 +718,9 @@ def run(browser,mobile=False):
  with page.expect_popup() as wp:page.get_by_role("button",name="PDF / JSON da conciliação",exact=True).click()
  bulk=wp.value;bulk.get_by_text("SHA-256 (JSON):",exact=False).wait_for()
  with bulk.expect_download() as dw:bulk.get_by_role("button",name="Baixar anexo JSON").click()
- br=json.loads(Path(dw.value.path()).read_text())["evidence"]["results"][0]
+ evbulk=json.loads(Path(dw.value.path()).read_text())["evidence"]
+ assert evbulk["municipal"]["supplement"]["sha256"]==trace_manifest["sha256"]
+ br=evbulk["results"][0]
  assert br["beforePublicationCents"]==1000 and br["matched"]==1 and len(br["beforePublication"])==1
  bulk.close();page.unroute(mpatt);page.unroute(ppatt)
  for t in ["receitas","gastos","diarias","folha","auditoria","precos","pergunte","pncp","emendas","eleitoral","qualidade","entenda"]:choose(page,t,mobile)
